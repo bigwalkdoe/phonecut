@@ -14,6 +14,7 @@ use tracing_subscriber::EnvFilter;
 
 use super::output::{error_text, print_text};
 use super::AppActionCmd;
+use super::Shell;
 
 pub fn init_tracing() {
     let _ = tracing_subscriber::fmt()
@@ -104,6 +105,11 @@ pub async fn cmd_devices() -> Result<()> {
     let tools = ToolExecutor::new(Config::from_env()?);
     let result = call_tool(&tools, "mobile_list_devices", json!({})).await?;
     print_text(&result)
+}
+
+pub async fn cmd_completions(shell: Shell) -> Result<()> {
+    print!("{}", super::completions::generate(shell));
+    Ok(())
 }
 
 pub async fn cmd_tree(device: Option<&str>, include_non_interactive: bool) -> Result<()> {

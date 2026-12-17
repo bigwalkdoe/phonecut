@@ -1,4 +1,5 @@
 pub mod commands;
+pub mod completions;
 pub mod output;
 
 use anyhow::Result;
@@ -21,6 +22,9 @@ enum Commands {
     Install,
     Doctor,
     Devices,
+    Completions {
+        shell: Shell,
+    },
     Tree {
         #[arg(long)]
         include_non_interactive: bool,
@@ -65,6 +69,16 @@ pub enum AppActionCmd {
     Deeplink { target: String },
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, clap::ValueEnum)]
+pub enum Shell {
+    Bash,
+    Zsh,
+    Fish,
+    #[value(name = "powershell")]
+    PowerShell,
+    Elvish,
+}
+
 pub async fn run() -> Result<()> {
     let Cli { device, command } = Cli::parse();
     match command {
@@ -72,6 +86,7 @@ pub async fn run() -> Result<()> {
         Commands::Install => commands::cmd_install(),
         Commands::Doctor => commands::cmd_doctor().await,
         Commands::Devices => commands::cmd_devices().await,
+        Commands::Completions { shell } => commands::cmd_completions(shell).await,
         Commands::Tree {
             include_non_interactive,
         } => commands::cmd_tree(device.as_deref(), include_non_interactive).await,
@@ -97,7 +112,7 @@ pub async fn run() -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{AppActionCmd, Cli, Commands};
+    use super::{AppActionCmd, Cli, Commands, Shell};
     use clap::Parser;
     use std::path::PathBuf;
 
@@ -190,5 +205,15 @@ mod tests {
     #[test]
     fn cli_rejects_unknown_subcommand() {
         assert!(Cli::try_parse_from(["phonecut", "bogus"]).is_err());
+    }
+
+    #[test]
+    fn cli_parses_completions_shell() {
+        assert_eq!(
+            Cli::try_parse_from(["phonecut", "completions", "bash"])
+                .unwrap()
+                .command,
+            Commands::Completions { shell: Shell::Bash }
+        );
     }
 }
