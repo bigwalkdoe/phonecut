@@ -74,6 +74,18 @@ impl RefCache {
             .map_or(0, |map| map.len())
     }
 
+    /// Return a snapshot of all refs for `device_id`, sorted ascending by ref id.
+    /// Returns an empty vec for an unknown device.
+    pub fn refs(&self, device_id: &str) -> Vec<(u32, Rect)> {
+        let entries = self.guard();
+        let Some(map) = entries.get(device_id) else {
+            return Vec::new();
+        };
+        let mut refs: Vec<(u32, Rect)> = map.iter().map(|(id, rect)| (*id, *rect)).collect();
+        refs.sort_unstable_by_key(|(id, _)| *id);
+        refs
+    }
+
     pub fn len(&self) -> usize {
         self.guard().values().map(|map| map.len()).sum()
     }
@@ -208,5 +220,19 @@ mod tests {
             (0..4).contains(&(final_rect.x1)),
             "final value must be one of the writers"
         );
+    }
+
+    #[test]
+    fn refs_returns_sorted_snapshot_and_empty_for_unknown_device() {
+        let cache = RefCache::new();
+        cache.insert_one("d", 3, rect(3, 3, 4, 4));
+        cache.insert_one("d", 1, rect(1, 1, 2, 2));
+        cache.insert_one("d", 2, rect(2, 2, 3, 3));
+        assert_eq!(
+            cache.refs("d").iter().map(|(id, _)| *id).collect::<Vec<_>>(),
+            vec![1, 2, 3]
+        );
+        assert_eq!(cache.refs("d")[0].1, rect(1, 1, 2, 2));
+        assert!(cache.refs("missing").is_empty());
     }
 }
