@@ -413,6 +413,17 @@ pub fn prune_tree_opts(
     }
 }
 
+/// Convenience alias for [`prune_tree_opts`] with an explicit
+/// `include_non_interactive` flag.
+pub fn prune_tree_with(
+    root: RawUiNode,
+    screen_w: i32,
+    screen_h: i32,
+    include_non_interactive: bool,
+) -> PrunedTree {
+    prune_tree_opts(root, screen_w, screen_h, include_non_interactive)
+}
+
 #[cfg(test)]
 mod tests {
     use crate::driver::{RawUiNode, Rect};
