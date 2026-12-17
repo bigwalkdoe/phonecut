@@ -1,11 +1,11 @@
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use tapmcp::driver::android::AndroidDriver;
-use tapmcp::driver::{DeviceDriver, Rect};
-use tapmcp::pruner::prune_tree;
-use tapmcp::state::ref_cache::RefCache;
-use tapmcp::vision::annotate;
+use phonecut::driver::android::AndroidDriver;
+use phonecut::driver::{DeviceDriver, Rect};
+use phonecut::pruner::prune_tree;
+use phonecut::state::ref_cache::RefCache;
+use phonecut::vision::annotate;
 
 const XML: &str = r#"<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
 <hierarchy><node index="0" text="" resource-id="" class="android.widget.FrameLayout" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[0,0][400,300]"><node index="1" text="Save" resource-id="com.example:id/save" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[100,100][300,200]" /><node index="2" text="Cancel" resource-id="com.example:id/cancel" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[100,220][300,280]" /></node></hierarchy>"#;
@@ -22,7 +22,7 @@ impl FakeAdb {
     fn new(xml: &str, screenshot: &[u8]) -> Self {
         let n = COUNTER.fetch_add(1, Ordering::Relaxed);
         let dir = std::env::temp_dir().join(format!(
-            "tapmcp-phase3-integration-{}-{n}",
+            "phonecut-phase3-integration-{}-{n}",
             std::process::id()
         ));
         let _ = std::fs::remove_dir_all(&dir);

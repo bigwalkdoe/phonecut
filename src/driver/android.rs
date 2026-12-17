@@ -348,7 +348,7 @@ E/AndroidRuntime: Fatal error in com.example.app"#;
         fn new(xml: &str, logcat: &str, screenshot: &[u8]) -> Self {
             let n = COUNTER.fetch_add(1, Ordering::Relaxed);
             let dir = std::env::temp_dir().join(format!(
-                "tapmcp-fake-adb-{}-{n}",
+                "phonecut-fake-adb-{}-{n}",
                 std::process::id()
             ));
             let _ = std::fs::remove_dir_all(&dir);

@@ -1,11 +1,11 @@
 [package]
-name = "tapmcp"
+name = "phonecut"
 version = "0.1.0"
 edition = "2021"
 rust-version = "1.80"
 
 [lib]
-name = "tapmcp"
+name = "phonecut"
 path = "src/lib.rs"
 
 [dependencies]
