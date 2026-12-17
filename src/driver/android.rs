@@ -5,6 +5,7 @@ use tokio::process::Command;
 
 use crate::driver::{
     AppAction, DeviceDriver, DeviceInfo, DeviceKey, LogLevel, RawUiNode, SwipeDirection,
+    sweep_coords,
 };
 use crate::pruner::android_xml::parse_android_xml;
 
@@ -160,22 +161,6 @@ pub fn escape_android_text(text: &str) -> String {
     out
 }
 
-pub fn android_sweep_coords(
-    direction: SwipeDirection,
-    width: i32,
-    height: i32,
-) -> (i32, i32, i32, i32) {
-    let x1 = width * 20 / 100;
-    let x2 = width * 80 / 100;
-    let y1 = height * 20 / 100;
-    let y2 = height * 80 / 100;
-    match direction {
-        SwipeDirection::Up => (width / 2, y2, width / 2, y1),
-        SwipeDirection::Down => (width / 2, y1, width / 2, y2),
-        SwipeDirection::Left => (x2, height / 2, x1, height / 2),
-        SwipeDirection::Right => (x1, height / 2, x2, height / 2),
-    }
-}
 
 fn log_priority(line: &str) -> u8 {
     match line.chars().next() {
@@ -186,7 +171,7 @@ fn log_priority(line: &str) -> u8 {
     }
 }
 
-pub fn filter_logs(logcat: &str, level: LogLevel, filter: Option<&str>) -> String {
+pub(crate) fn filter_logs(logcat: &str, level: LogLevel, filter: Option<&str>) -> String {
     logcat
         .lines()
         .filter(|line| {
@@ -279,7 +264,7 @@ impl DeviceDriver for AndroidDriver {
 
     async fn swipe(&self, device_id: &str, direction: SwipeDirection) -> Result<()> {
         let (width, height) = self.screen_size(device_id).await?;
-        let (x1, y1, x2, y2) = android_sweep_coords(direction, width, height);
+        let (x1, y1, x2, y2) = sweep_coords(direction, width, height);
         let x1 = x1.to_string();
         let y1 = y1.to_string();
         let x2 = x2.to_string();
@@ -336,7 +321,7 @@ mod tests {
     use std::sync::atomic::{AtomicU32, Ordering};
 
     use super::{
-        android_sweep_coords, escape_android_text, parse_android_foreground, parse_adb_devices,
+        sweep_coords, escape_android_text, parse_android_foreground, parse_adb_devices,
         parse_wm_size, AndroidDriver,
     };
     use crate::driver::{AppAction, DeviceDriver, DeviceKey, LogLevel, Rect, SwipeDirection};
@@ -492,21 +477,21 @@ esac
     }
 
     #[test]
-    fn android_sweep_coords_uses_20_to_80_percent() {
+    fn sweep_coords_uses_20_to_80_percent() {
         assert_eq!(
-            android_sweep_coords(SwipeDirection::Up, 1080, 1920),
+            sweep_coords(SwipeDirection::Up, 1080, 1920),
             (540, 1536, 540, 384)
         );
         assert_eq!(
-            android_sweep_coords(SwipeDirection::Down, 1080, 1920),
+            sweep_coords(SwipeDirection::Down, 1080, 1920),
             (540, 384, 540, 1536)
         );
         assert_eq!(
-            android_sweep_coords(SwipeDirection::Left, 1080, 1920),
+            sweep_coords(SwipeDirection::Left, 1080, 1920),
             (864, 960, 216, 960)
         );
         assert_eq!(
-            android_sweep_coords(SwipeDirection::Right, 1080, 1920),
+            sweep_coords(SwipeDirection::Right, 1080, 1920),
             (216, 960, 864, 960)
         );
     }
