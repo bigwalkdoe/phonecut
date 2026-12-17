@@ -163,6 +163,64 @@ fn hoist_subtree(node: &mut RawUiNode) {
     }
 }
 
+const WRAPPER_CLASSES: &[&str] = &[
+    "FrameLayout",
+    "LinearLayout",
+    "RelativeLayout",
+    "ViewGroup",
+    "ScrollView",
+    "XCUIElementTypeOther",
+];
+
+fn simple_class(class_name: &str) -> &str {
+    class_name.rsplit('.').next().unwrap_or(class_name)
+}
+
+fn is_meaningful_resource_id(resource_id: &Option<String>) -> bool {
+    match resource_id {
+        Some(id) => {
+            let id = id.trim();
+            !id.is_empty() && !id.starts_with("android/")
+        }
+        None => false,
+    }
+}
+
+fn is_flattenable_wrapper(node: &RawUiNode) -> bool {
+    WRAPPER_CLASSES.contains(&simple_class(&node.class_name))
+        && !node.clickable
+        && node
+            .text
+            .as_deref()
+            .map_or(true, |text| text.trim().is_empty())
+        && node
+            .content_desc
+            .as_deref()
+            .map_or(true, |desc| desc.trim().is_empty())
+        && !is_meaningful_resource_id(&node.resource_id)
+}
+
+/// Recursively unwrap structural containers, splicing their children into the
+/// parent. Returns the flattened roots; a non-wrapper node yields exactly one
+/// element with its children flattened.
+fn stage3_flatten(node: RawUiNode) -> Vec<RawUiNode> {
+    if is_flattenable_wrapper(&node) {
+        let mut flattened = Vec::new();
+        for child in node.children {
+            flattened.extend(stage3_flatten(child));
+        }
+        flattened
+    } else {
+        let mut node = node;
+        let mut children = Vec::with_capacity(node.children.len());
+        for child in node.children.drain(..) {
+            children.extend(stage3_flatten(child));
+        }
+        node.children = children;
+        vec![node]
+    }
+}
+
 fn stage2_hoist(node: RawUiNode) -> RawUiNode {
     let mut node = node;
     hoist_subtree(&mut node);
@@ -173,6 +231,35 @@ pub fn prune_tree(root: RawUiNode, screen_w: i32, screen_h: i32) -> PrunedTree {
     match stage1_cull(root, screen_w, screen_h) {
         Some(root) => {
             let root = stage2_hoist(root);
+            let roots = stage3_flatten(root);
+            let root = if roots.len() == 1 {
+                roots.into_iter().next().expect("checked length")
+            } else if roots.is_empty() {
+                empty_root()
+            } else {
+                let bounds = roots
+                    .first()
+                    .map(|node| node.bounds)
+                    .unwrap_or_else(|| Rect {
+                        x1: 0,
+                        y1: 0,
+                        x2: 0,
+                        y2: 0,
+                    });
+                RawUiNode {
+                    class_name: "ViewGroup".to_string(),
+                    resource_id: None,
+                    text: None,
+                    content_desc: None,
+                    clickable: false,
+                    enabled: true,
+                    focused: false,
+                    checked: None,
+                    visible: true,
+                    bounds,
+                    children: roots,
+                }
+            };
             PrunedTree {
                 root,
                 refs: Vec::new(),
@@ -232,7 +319,7 @@ mod tests {
         let root = RawUiNode {
             children: vec![child, hidden],
             ..node(
-                "android.widget.FrameLayout",
+                "android.widget.ConstraintLayout",
                 true,
                 Rect {
                     x1: 0,
@@ -282,7 +369,7 @@ mod tests {
         let root = RawUiNode {
             children: vec![zero_size, off_screen, valid],
             ..node(
-                "android.widget.FrameLayout",
+                "android.widget.ConstraintLayout",
                 true,
                 Rect {
                     x1: 0,
@@ -598,10 +685,360 @@ mod tests {
         let pruned = super::prune_tree(root, 1080, 1920);
         assert_eq!(pruned.root.text.as_deref(), Some("Group"));
         assert_eq!(pruned.root.children.len(), 1);
-        let container = &pruned.root.children[0];
-        assert_eq!(container.class_name, "android.widget.LinearLayout");
-        assert_eq!(container.text, None, "hoisted label must not be duplicated");
-        assert_eq!(container.children.len(), 1);
-        assert_eq!(container.children[0].text.as_deref(), Some("OK"));
+        // Stage 3 flattens the now label-free container, splicing the
+        // clickable descendant into the root; it must not be dropped.
+        let button = &pruned.root.children[0];
+        assert_eq!(button.class_name, "android.widget.Button");
+        assert_eq!(button.text.as_deref(), Some("OK"));
+    }
+
+    #[test]
+    fn stage3_unwraps_plain_wrappers_and_preserves_order() {
+        let text_view = labeled(
+            "android.widget.TextView",
+            false,
+            Rect {
+                x1: 0,
+                y1: 0,
+                x2: 100,
+                y2: 40,
+            },
+            Some("Label"),
+            None,
+        );
+        let button = labeled(
+            "android.widget.Button",
+            true,
+            Rect {
+                x1: 0,
+                y1: 50,
+                x2: 100,
+                y2: 100,
+            },
+            None,
+            None,
+        );
+        let linear = with_children(
+            labeled(
+                "android.widget.LinearLayout",
+                false,
+                Rect {
+                    x1: 0,
+                    y1: 0,
+                    x2: 100,
+                    y2: 120,
+                },
+                None,
+                None,
+            ),
+            vec![text_view, button],
+        );
+        let frame = with_children(
+            labeled(
+                "android.widget.FrameLayout",
+                false,
+                Rect {
+                    x1: 0,
+                    y1: 0,
+                    x2: 100,
+                    y2: 200,
+                },
+                None,
+                None,
+            ),
+            vec![linear],
+        );
+        let root = with_children(
+            labeled(
+                "android.widget.ConstraintLayout",
+                false,
+                Rect {
+                    x1: 0,
+                    y1: 0,
+                    x2: 100,
+                    y2: 200,
+                },
+                None,
+                None,
+            ),
+            vec![frame],
+        );
+        let pruned = super::prune_tree(root, 1080, 1920);
+        assert_eq!(pruned.root.class_name, "android.widget.ConstraintLayout");
+        assert_eq!(pruned.root.children.len(), 2);
+        assert_eq!(pruned.root.children[0].class_name, "android.widget.TextView");
+        assert_eq!(pruned.root.children[1].class_name, "android.widget.Button");
+    }
+
+    #[test]
+    fn stage3_stops_at_wrapper_with_text_or_desc_or_resource_id() {
+        let make_button = |y: i32| {
+            labeled(
+                "android.widget.Button",
+                true,
+                Rect {
+                    x1: 0,
+                    y1: y,
+                    x2: 100,
+                    y2: y + 40,
+                },
+                Some("Tap"),
+                None,
+            )
+        };
+        let mut text_wrapper = labeled(
+            "android.widget.LinearLayout",
+            false,
+            Rect {
+                x1: 0,
+                y1: 0,
+                x2: 100,
+                y2: 80,
+            },
+            Some("Header"),
+            None,
+        );
+        text_wrapper = with_children(text_wrapper, vec![make_button(0)]);
+        let mut desc_wrapper = labeled(
+            "android.widget.FrameLayout",
+            false,
+            Rect {
+                x1: 0,
+                y1: 80,
+                x2: 100,
+                y2: 160,
+            },
+            None,
+            Some("Desc"),
+        );
+        desc_wrapper = with_children(desc_wrapper, vec![make_button(80)]);
+        let mut res_wrapper = labeled(
+            "android.widget.RelativeLayout",
+            false,
+            Rect {
+                x1: 0,
+                y1: 160,
+                x2: 100,
+                y2: 240,
+            },
+            None,
+            None,
+        );
+        res_wrapper.resource_id = Some("com.example:id/header".to_string());
+        let res_wrapper = with_children(res_wrapper, vec![make_button(160)]);
+        let root = with_children(
+            labeled(
+                "android.widget.ConstraintLayout",
+                false,
+                Rect {
+                    x1: 0,
+                    y1: 0,
+                    x2: 100,
+                    y2: 240,
+                },
+                None,
+                None,
+            ),
+            vec![text_wrapper, desc_wrapper, res_wrapper],
+        );
+        let pruned = super::prune_tree(root, 1080, 1920);
+        assert_eq!(pruned.root.children.len(), 3);
+        assert_eq!(pruned.root.children[0].class_name, "android.widget.LinearLayout");
+        assert_eq!(pruned.root.children[0].text.as_deref(), Some("Header"));
+        assert_eq!(pruned.root.children[1].class_name, "android.widget.FrameLayout");
+        assert_eq!(
+            pruned.root.children[1].content_desc.as_deref(),
+            Some("Desc")
+        );
+        assert_eq!(pruned.root.children[2].class_name, "android.widget.RelativeLayout");
+        assert_eq!(
+            pruned.root.children[2].resource_id.as_deref(),
+            Some("com.example:id/header")
+        );
+        for wrapper in &pruned.root.children {
+            assert_eq!(wrapper.children.len(), 1);
+            assert_eq!(wrapper.children[0].class_name, "android.widget.Button");
+        }
+    }
+
+    #[test]
+    fn stage3_does_not_unwrap_clickable_wrapper() {
+        let inner = labeled(
+            "android.widget.TextView",
+            false,
+            Rect {
+                x1: 0,
+                y1: 0,
+                x2: 100,
+                y2: 40,
+            },
+            Some("Inside"),
+            None,
+        );
+        let card = with_children(
+            labeled(
+                "android.widget.FrameLayout",
+                true,
+                Rect {
+                    x1: 0,
+                    y1: 0,
+                    x2: 100,
+                    y2: 100,
+                },
+                Some("Card"),
+                None,
+            ),
+            vec![inner],
+        );
+        let root = with_children(
+            labeled(
+                "android.widget.ConstraintLayout",
+                false,
+                Rect {
+                    x1: 0,
+                    y1: 0,
+                    x2: 100,
+                    y2: 200,
+                },
+                None,
+                None,
+            ),
+            vec![card],
+        );
+        let pruned = super::prune_tree(root, 1080, 1920);
+        assert_eq!(pruned.root.children.len(), 1);
+        assert_eq!(pruned.root.children[0].class_name, "android.widget.FrameLayout");
+        assert!(pruned.root.children[0].clickable);
+        assert_eq!(pruned.root.children[0].text.as_deref(), Some("Card"));
+        assert_eq!(pruned.root.children[0].children.len(), 1);
+    }
+
+    #[test]
+    fn stage3_flattens_nested_wrappers_recursively() {
+        let button = labeled(
+            "android.widget.Button",
+            true,
+            Rect {
+                x1: 0,
+                y1: 0,
+                x2: 100,
+                y2: 100,
+            },
+            None,
+            None,
+        );
+        let relative = with_children(
+            labeled(
+                "android.widget.RelativeLayout",
+                false,
+                Rect {
+                    x1: 0,
+                    y1: 0,
+                    x2: 100,
+                    y2: 100,
+                },
+                None,
+                None,
+            ),
+            vec![button],
+        );
+        let linear = with_children(
+            labeled(
+                "android.widget.LinearLayout",
+                false,
+                Rect {
+                    x1: 0,
+                    y1: 0,
+                    x2: 100,
+                    y2: 100,
+                },
+                None,
+                None,
+            ),
+            vec![relative],
+        );
+        let frame = with_children(
+            labeled(
+                "android.widget.FrameLayout",
+                false,
+                Rect {
+                    x1: 0,
+                    y1: 0,
+                    x2: 100,
+                    y2: 100,
+                },
+                None,
+                None,
+            ),
+            vec![linear],
+        );
+        let root = with_children(
+            labeled(
+                "android.widget.ConstraintLayout",
+                false,
+                Rect {
+                    x1: 0,
+                    y1: 0,
+                    x2: 100,
+                    y2: 200,
+                },
+                None,
+                None,
+            ),
+            vec![frame],
+        );
+        let pruned = super::prune_tree(root, 1080, 1920);
+        assert_eq!(pruned.root.children.len(), 1);
+        assert_eq!(pruned.root.children[0].class_name, "android.widget.Button");
+        assert!(pruned.root.children[0].clickable);
+    }
+
+    #[test]
+    fn stage3_wraps_multiple_root_flattened_children_in_synthetic_viewgroup() {
+        let first = labeled(
+            "android.widget.Button",
+            true,
+            Rect {
+                x1: 0,
+                y1: 0,
+                x2: 100,
+                y2: 100,
+            },
+            None,
+            None,
+        );
+        let second = labeled(
+            "android.widget.Button",
+            true,
+            Rect {
+                x1: 0,
+                y1: 100,
+                x2: 100,
+                y2: 200,
+            },
+            None,
+            None,
+        );
+        let frame = with_children(
+            labeled(
+                "android.widget.FrameLayout",
+                false,
+                Rect {
+                    x1: 0,
+                    y1: 0,
+                    x2: 200,
+                    y2: 200,
+                },
+                None,
+                None,
+            ),
+            vec![first, second],
+        );
+        let pruned = super::prune_tree(frame, 1080, 1920);
+        assert_eq!(pruned.root.class_name, "ViewGroup");
+        assert!(!pruned.root.clickable);
+        assert_eq!(pruned.root.children.len(), 2);
+        assert_eq!(pruned.root.children[0].class_name, "android.widget.Button");
+        assert_eq!(pruned.root.children[1].class_name, "android.widget.Button");
     }
 }
