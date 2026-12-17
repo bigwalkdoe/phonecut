@@ -27,7 +27,12 @@ fn fake_tool(dir: &Path, name: &str, body: &str) {
 #[test]
 fn help_lists_serve_install_and_doctor() {
     let out = bin().arg("--help").output().unwrap();
-    assert!(out.status.success(), "status: {:?}\nstderr: {}", out.status, String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "status: {:?}\nstderr: {}",
+        out.status,
+        String::from_utf8_lossy(&out.stderr)
+    );
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(stdout.contains("serve"), "stdout: {stdout}");
     assert!(stdout.contains("install"), "stdout: {stdout}");
@@ -37,10 +42,23 @@ fn help_lists_serve_install_and_doctor() {
 #[test]
 fn install_writes_all_configs_and_is_idempotent() {
     let home = tempfile::tempdir().unwrap();
-    let out = bin().env("HOME", home.path()).arg("install").output().unwrap();
-    assert!(out.status.success(), "status: {:?}\nstderr: {}\nstdout: {}", out.status, String::from_utf8_lossy(&out.stderr), String::from_utf8_lossy(&out.stdout));
+    let out = bin()
+        .env("HOME", home.path())
+        .arg("install")
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "status: {:?}\nstderr: {}\nstdout: {}",
+        out.status,
+        String::from_utf8_lossy(&out.stderr),
+        String::from_utf8_lossy(&out.stdout)
+    );
     let stdout = String::from_utf8_lossy(&out.stdout);
-    let created_count = stdout.lines().filter(|l| l.starts_with("created: ")).count();
+    let created_count = stdout
+        .lines()
+        .filter(|l| l.starts_with("created: "))
+        .count();
     assert_eq!(created_count, 3, "stdout: {stdout}");
 
     let opencode_path = home.path().join(".config/opencode/opencode.json");
@@ -50,7 +68,8 @@ fn install_writes_all_configs_and_is_idempotent() {
         assert!(p.exists(), "missing {}", p.display());
     }
 
-    let opencode: serde_json::Value = serde_json::from_str(&fs::read_to_string(&opencode_path).unwrap()).unwrap();
+    let opencode: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&opencode_path).unwrap()).unwrap();
     let cmd = opencode["mcp"]["phonecut"]["command"].as_array().unwrap();
     assert_eq!(cmd.len(), 2);
     assert!(cmd[0].as_str().unwrap().contains("phonecut"));
@@ -58,12 +77,20 @@ fn install_writes_all_configs_and_is_idempotent() {
     assert_eq!(opencode["mcp"]["phonecut"]["type"], "local");
     assert_eq!(opencode["mcp"]["phonecut"]["enabled"], true);
 
-    let cursor: serde_json::Value = serde_json::from_str(&fs::read_to_string(&cursor_path).unwrap()).unwrap();
-    assert!(cursor["mcpServers"]["phonecut"]["command"].as_str().unwrap().contains("phonecut"));
+    let cursor: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&cursor_path).unwrap()).unwrap();
+    assert!(cursor["mcpServers"]["phonecut"]["command"]
+        .as_str()
+        .unwrap()
+        .contains("phonecut"));
     assert_eq!(cursor["mcpServers"]["phonecut"]["args"][0], "serve");
 
-    let claude: serde_json::Value = serde_json::from_str(&fs::read_to_string(&claude_path).unwrap()).unwrap();
-    assert!(claude["mcpServers"]["phonecut"]["command"].as_str().unwrap().contains("phonecut"));
+    let claude: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&claude_path).unwrap()).unwrap();
+    assert!(claude["mcpServers"]["phonecut"]["command"]
+        .as_str()
+        .unwrap()
+        .contains("phonecut"));
     assert_eq!(claude["mcpServers"]["phonecut"]["args"][0], "serve");
 
     let bytes_before: Vec<(PathBuf, Vec<u8>)> = [&opencode_path, &cursor_path, &claude_path]
@@ -71,10 +98,22 @@ fn install_writes_all_configs_and_is_idempotent() {
         .map(|p| (p.to_path_buf(), fs::read(p).unwrap()))
         .collect();
 
-    let out2 = bin().env("HOME", home.path()).arg("install").output().unwrap();
-    assert!(out2.status.success(), "status: {:?}\nstderr: {}", out2.status, String::from_utf8_lossy(&out2.stderr));
+    let out2 = bin()
+        .env("HOME", home.path())
+        .arg("install")
+        .output()
+        .unwrap();
+    assert!(
+        out2.status.success(),
+        "status: {:?}\nstderr: {}",
+        out2.status,
+        String::from_utf8_lossy(&out2.stderr)
+    );
     let stdout2 = String::from_utf8_lossy(&out2.stdout);
-    let unchanged_count = stdout2.lines().filter(|l| l.starts_with("unchanged: ")).count();
+    let unchanged_count = stdout2
+        .lines()
+        .filter(|l| l.starts_with("unchanged: "))
+        .count();
     assert_eq!(unchanged_count, 3, "stdout: {stdout2}");
 
     for (p, before) in bytes_before {
@@ -89,10 +128,21 @@ fn install_fails_on_malformed_config_without_writing_others() {
     let claude_path = home.path().join(".claude.json");
     fs::write(&claude_path, "{not json").unwrap();
 
-    let out = bin().env("HOME", home.path()).arg("install").output().unwrap();
-    assert!(!out.status.success(), "expected failure, got success. stdout: {}", String::from_utf8_lossy(&out.stdout));
+    let out = bin()
+        .env("HOME", home.path())
+        .arg("install")
+        .output()
+        .unwrap();
+    assert!(
+        !out.status.success(),
+        "expected failure, got success. stdout: {}",
+        String::from_utf8_lossy(&out.stdout)
+    );
     let stdout = String::from_utf8_lossy(&out.stdout);
-    assert!(!stdout.contains("created:"), "stdout should not claim created: {stdout}");
+    assert!(
+        !stdout.contains("created:"),
+        "stdout should not claim created: {stdout}"
+    );
 
     assert!(!home.path().join(".config/opencode/opencode.json").exists());
     assert!(!home.path().join(".cursor/mcp.json").exists());
@@ -117,13 +167,22 @@ fn doctor_succeeds_when_all_fake_tools_exist() {
         .env_remove("PHONECUT_CONFIG")
         .output()
         .unwrap();
-    assert!(out.status.success(), "status: {:?}\nstderr: {}\nstdout: {}", out.status, String::from_utf8_lossy(&out.stderr), String::from_utf8_lossy(&out.stdout));
+    assert!(
+        out.status.success(),
+        "status: {:?}\nstderr: {}\nstdout: {}",
+        out.status,
+        String::from_utf8_lossy(&out.stderr),
+        String::from_utf8_lossy(&out.stdout)
+    );
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(stdout.contains("config: ok"), "stdout: {stdout}");
     assert!(stdout.contains("adb: ok"), "stdout: {stdout}");
     assert!(stdout.contains("simctl: ok"), "stdout: {stdout}");
     assert!(stdout.contains("idb: ok"), "stdout: {stdout}");
-    assert!(stdout.lines().any(|l| l.starts_with("devices:")), "stdout: {stdout}");
+    assert!(
+        stdout.lines().any(|l| l.starts_with("devices:")),
+        "stdout: {stdout}"
+    );
 }
 
 #[test]
@@ -165,10 +224,19 @@ fn doctor_fails_when_config_malformed() {
         .env("PHONECUT_CONFIG", &bad_config)
         .output()
         .unwrap();
-    assert!(!out.status.success(), "expected failure. stdout: {}", String::from_utf8_lossy(&out.stdout));
+    assert!(
+        !out.status.success(),
+        "expected failure. stdout: {}",
+        String::from_utf8_lossy(&out.stdout)
+    );
     let stderr = String::from_utf8_lossy(&out.stderr);
     let stdout = String::from_utf8_lossy(&out.stdout);
-    assert!(stderr.contains("bad.json") || stderr.to_lowercase().contains("parse") || stderr.to_lowercase().contains("json"), "stderr: {stderr}");
+    assert!(
+        stderr.contains("bad.json")
+            || stderr.to_lowercase().contains("parse")
+            || stderr.to_lowercase().contains("json"),
+        "stderr: {stderr}"
+    );
     assert!(!stdout.contains("config: ok"), "stdout: {stdout}");
 }
 
@@ -252,7 +320,10 @@ fn direct_env(fixture: &tempfile::TempDir) -> Vec<(String, String)> {
             "PATH".to_string(),
             format!("{}:/usr/bin:/bin", fixture.path().join("bin").display()),
         ),
-        ("HOME".to_string(), fixture.path().join("home").display().to_string()),
+        (
+            "HOME".to_string(),
+            fixture.path().join("home").display().to_string(),
+        ),
         (
             "PHONECUT_CONFIG".to_string(),
             fixture.path().join("config.json").display().to_string(),
@@ -261,8 +332,14 @@ fn direct_env(fixture: &tempfile::TempDir) -> Vec<(String, String)> {
             "PHONECUT_CACHE_PATH".to_string(),
             fixture.path().join("refs.json").display().to_string(),
         ),
-        ("FAKE_LOG".to_string(), fixture.path().join("adb.log").display().to_string()),
-        ("FAKE_DIR".to_string(), fixture.path().join("data").display().to_string()),
+        (
+            "FAKE_LOG".to_string(),
+            fixture.path().join("adb.log").display().to_string(),
+        ),
+        (
+            "FAKE_DIR".to_string(),
+            fixture.path().join("data").display().to_string(),
+        ),
         ("RUST_LOG".to_string(), "error".to_string()),
     ]
 }
@@ -288,7 +365,10 @@ fn direct_cli_tree_then_tap_uses_persisted_ref() {
     let tree_stdout = String::from_utf8_lossy(&tree.stdout);
     assert!(tree_stdout.contains("[1]"), "stdout: {tree_stdout}");
     assert!(tree_stdout.contains("Save"), "stdout: {tree_stdout}");
-    assert!(fixture.path().join("refs.json").exists(), "cache was not written");
+    assert!(
+        fixture.path().join("refs.json").exists(),
+        "cache was not written"
+    );
 
     let tap = run_direct(&fixture, &["tap", "1"]);
     assert!(
@@ -318,7 +398,13 @@ fn direct_cli_type_screenshot_and_logs() {
     let shot_path = fixture.path().join("shot.png");
     let shot = run_direct(
         &fixture,
-        &["screenshot", "-o", &shot_path.to_string_lossy(), "--max-dimension", "200"],
+        &[
+            "screenshot",
+            "-o",
+            &shot_path.to_string_lossy(),
+            "--max-dimension",
+            "200",
+        ],
     );
     assert!(
         shot.status.success(),
@@ -330,7 +416,15 @@ fn direct_cli_type_screenshot_and_logs() {
 
     let logs = run_direct(
         &fixture,
-        &["logs", "--package", "com.example.app", "--level", "error", "--tail", "50"],
+        &[
+            "logs",
+            "--package",
+            "com.example.app",
+            "--level",
+            "error",
+            "--tail",
+            "50",
+        ],
     );
     assert!(
         logs.status.success(),
@@ -338,8 +432,14 @@ fn direct_cli_type_screenshot_and_logs() {
         String::from_utf8_lossy(&logs.stderr)
     );
     let logs_stdout = String::from_utf8_lossy(&logs.stdout);
-    assert!(logs_stdout.contains("fatal com.example.app"), "logs: {logs_stdout}");
-    assert!(!logs_stdout.contains("warn com.example.app"), "logs: {logs_stdout}");
+    assert!(
+        logs_stdout.contains("fatal com.example.app"),
+        "logs: {logs_stdout}"
+    );
+    assert!(
+        !logs_stdout.contains("warn com.example.app"),
+        "logs: {logs_stdout}"
+    );
 }
 
 #[test]

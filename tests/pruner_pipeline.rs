@@ -46,11 +46,16 @@ fn count_text(node: &RawUiNode, text: &str) -> usize {
 }
 
 fn contains_text(node: &RawUiNode, text: &str) -> bool {
-    node.text.as_deref() == Some(text) || node.children.iter().any(|child| contains_text(child, text))
+    node.text.as_deref() == Some(text)
+        || node.children.iter().any(|child| contains_text(child, text))
 }
 
 fn contains_class(node: &RawUiNode, class: &str) -> bool {
-    node.class_name == class || node.children.iter().any(|child| contains_class(child, class))
+    node.class_name == class
+        || node
+            .children
+            .iter()
+            .any(|child| contains_class(child, class))
 }
 
 fn count_nodes(node: &RawUiNode) -> usize {
@@ -143,24 +148,33 @@ fn assigns_refs_in_dfs_preorder_starting_at_one_for_clickable_nodes_only() {
     assert_eq!(
         tree.refs,
         vec![
-            (1, Rect {
-                x1: 0,
-                y1: 50,
-                x2: 400,
-                y2: 200,
-            }),
-            (2, Rect {
-                x1: 10,
-                y1: 60,
-                x2: 200,
-                y2: 120,
-            }),
-            (3, Rect {
-                x1: 400,
-                y1: 50,
-                x2: 600,
-                y2: 150,
-            }),
+            (
+                1,
+                Rect {
+                    x1: 0,
+                    y1: 50,
+                    x2: 400,
+                    y2: 200,
+                }
+            ),
+            (
+                2,
+                Rect {
+                    x1: 10,
+                    y1: 60,
+                    x2: 200,
+                    y2: 120,
+                }
+            ),
+            (
+                3,
+                Rect {
+                    x1: 400,
+                    y1: 50,
+                    x2: 600,
+                    y2: 150,
+                }
+            ),
         ]
     );
 
@@ -365,30 +379,42 @@ fn full_pipeline_culls_hoists_flattens_then_assigns_refs() {
     assert_eq!(
         tree.refs,
         vec![
-            (1, Rect {
-                x1: 0,
-                y1: 0,
-                x2: 1080,
-                y2: 300,
-            }),
-            (2, Rect {
-                x1: 10,
-                y1: 100,
-                x2: 300,
-                y2: 200,
-            }),
-            (3, Rect {
-                x1: 400,
-                y1: 100,
-                x2: 600,
-                y2: 200,
-            }),
-            (4, Rect {
-                x1: 10,
-                y1: 900,
-                x2: 300,
-                y2: 1000,
-            }),
+            (
+                1,
+                Rect {
+                    x1: 0,
+                    y1: 0,
+                    x2: 1080,
+                    y2: 300,
+                }
+            ),
+            (
+                2,
+                Rect {
+                    x1: 10,
+                    y1: 100,
+                    x2: 300,
+                    y2: 200,
+                }
+            ),
+            (
+                3,
+                Rect {
+                    x1: 400,
+                    y1: 100,
+                    x2: 600,
+                    y2: 200,
+                }
+            ),
+            (
+                4,
+                Rect {
+                    x1: 10,
+                    y1: 900,
+                    x2: 300,
+                    y2: 1000,
+                }
+            ),
         ]
     );
 

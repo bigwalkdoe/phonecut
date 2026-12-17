@@ -20,12 +20,15 @@ fn parses_hierarchy_and_prunes_end_to_end() {
     assert_eq!(tree.root.text.as_deref(), Some("Save"));
     assert_eq!(
         tree.refs,
-        vec![(1, Rect {
-            x1: 100,
-            y1: 100,
-            x2: 400,
-            y2: 200,
-        })]
+        vec![(
+            1,
+            Rect {
+                x1: 100,
+                y1: 100,
+                x2: 400,
+                y2: 200,
+            }
+        )]
     );
     assert!(tree.markdown.contains("[1]"));
     assert!(!tree.markdown.contains("Hidden"));
@@ -93,7 +96,8 @@ fn count_nodes(node: &RawUiNode) -> usize {
 }
 
 fn contains_text(node: &RawUiNode, text: &str) -> bool {
-    node.text.as_deref() == Some(text) || node.children.iter().any(|child| contains_text(child, text))
+    node.text.as_deref() == Some(text)
+        || node.children.iter().any(|child| contains_text(child, text))
 }
 
 fn contains_resource(node: &RawUiNode, resource_id: &str) -> bool {
@@ -108,7 +112,9 @@ fn find_text<'a>(node: &'a RawUiNode, text: &str) -> Option<&'a RawUiNode> {
     if node.text.as_deref() == Some(text) {
         return Some(node);
     }
-    node.children.iter().find_map(|child| find_text(child, text))
+    node.children
+        .iter()
+        .find_map(|child| find_text(child, text))
 }
 
 #[test]
@@ -141,11 +147,7 @@ fn realistic_fixture_prunes_and_assigns_contiguous_refs() {
     expected_refs(&tree.root, &mut expected);
     assert_eq!(tree.refs, expected);
     assert_eq!(tree.refs.first().map(|(id, _)| *id), Some(1));
-    assert!(
-        tree.refs
-            .windows(2)
-            .all(|pair| pair[1].0 == pair[0].0 + 1)
-    );
+    assert!(tree.refs.windows(2).all(|pair| pair[1].0 == pair[0].0 + 1));
     assert_eq!(tree.markdown.lines().count(), count_nodes(&tree.root));
     for (id, _) in &tree.refs {
         assert_eq!(tree.markdown.matches(&format!("[{id}]")).count(), 1);
