@@ -25,14 +25,7 @@ pub enum ToolContent {
     },
 }
 
-impl ToolContent {
-    pub fn image_png_base64(data: String) -> Self {
-        Self::Image {
-            data,
-            mime_type: "image/png".to_string(),
-        }
-    }
-}
+impl ToolContent {}
 
 #[derive(Debug, Clone, Serialize)]
 pub struct ToolResult {
@@ -58,7 +51,10 @@ impl ToolResult {
 
     pub fn image_png_base64(data: String) -> Self {
         Self {
-            content: vec![ToolContent::image_png_base64(data)],
+            content: vec![ToolContent::Image {
+                data,
+                mime_type: "image/png".to_string(),
+            }],
             is_error: false,
         }
     }
@@ -73,7 +69,6 @@ pub struct ToolDefinition {
 }
 
 pub struct Tools {
-    #[allow(dead_code)]
     config: Config,
     android: Arc<dyn DynDeviceDriver>,
     ios: Arc<dyn DynDeviceDriver>,
