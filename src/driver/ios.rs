@@ -211,6 +211,11 @@ impl DeviceDriver for IosDriver {
         Ok((width as i32, height as i32))
     }
 
+    async fn foreground_package(&self, device_id: &str) -> Result<String> {
+        let (_, root) = self.dump_ui_tree(device_id).await?;
+        Ok(ios_foreground(&root))
+    }
+
     async fn dump_ui_tree(&self, device_id: &str) -> Result<(String, RawUiNode)> {
         let json = self
             .run_string(&self.idb, &["ui", "describe-all"])

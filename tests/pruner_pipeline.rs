@@ -1,4 +1,6 @@
 use phonecut::driver::{RawUiNode, Rect};
+use phonecut::pruner::android_xml::parse_android_xml;
+use phonecut::pruner::ios_json::parse_idb_json;
 use phonecut::pruner::prune_tree;
 
 fn node(
@@ -17,6 +19,7 @@ fn node(
         enabled: true,
         focused: false,
         checked: None,
+        password: false,
         visible: true,
         bounds,
         children: Vec::new(),
@@ -60,6 +63,15 @@ fn contains_class(node: &RawUiNode, class: &str) -> bool {
 
 fn count_nodes(node: &RawUiNode) -> usize {
     1 + node.children.iter().map(count_nodes).sum::<usize>()
+}
+
+fn find_node(node: &RawUiNode, predicate: &mut dyn Fn(&RawUiNode) -> bool) -> Option<RawUiNode> {
+    if predicate(node) {
+        return Some(node.clone());
+    }
+    node.children
+        .iter()
+        .find_map(|child| find_node(child, &mut *predicate))
 }
 
 #[test]
@@ -429,4 +441,51 @@ fn full_pipeline_culls_hoists_flattens_then_assigns_refs() {
     for (id, _) in &tree.refs {
         assert_eq!(tree.markdown.matches(&format!("[{id}]")).count(), 1);
     }
+}
+
+#[test]
+fn android_login_fixture_preserves_password_field_after_pruning() {
+    let xml = std::fs::read_to_string("tests/fixtures/android_login_noisy.xml").unwrap();
+    let root = parse_android_xml(&xml).expect("parse android login fixture");
+    let tree = prune_tree(root, 1080, 1920);
+
+    let password = find_node(&tree.root, &mut |node| node.password)
+        .expect("password field should survive the pruning pipeline");
+    assert!(password.class_name.contains("EditText"));
+    assert_eq!(password.text, None);
+
+    let sign_in = tree
+        .refs
+        .iter()
+        .find(|(_, rect)| {
+            *rect
+                == Rect {
+                    x1: 24,
+                    y1: 780,
+                    x2: 1056,
+                    y2: 900,
+                }
+        })
+        .expect("Sign in button should keep its ref");
+    assert_eq!(sign_in.0, 1);
+}
+
+#[test]
+fn ios_login_fixture_preserves_secure_text_field() {
+    let json = std::fs::read_to_string("tests/fixtures/ios_login_noisy.json").unwrap();
+    let root = parse_idb_json(&json).expect("parse ios login fixture");
+    let tree = prune_tree(root, 390, 844);
+
+    let secure = find_node(&tree.root, &mut |node| node.password)
+        .expect("secure text field should survive the pruning pipeline");
+    assert!(secure.class_name.contains("SecureTextField"));
+    assert_eq!(secure.text.as_deref(), Some("password_input"));
+
+    assert!(tree.refs.iter().any(|(_, rect)| *rect
+        == Rect {
+            x1: 20,
+            y1: 780,
+            x2: 370,
+            y2: 900,
+        }));
 }

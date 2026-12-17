@@ -1,11 +1,12 @@
 use serde::{Deserialize, Serialize};
+use std::sync::Arc;
 
 pub mod android;
 pub mod ios;
 
 pub use ios::IosDriver;
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum Platform {
     Android,
@@ -21,7 +22,7 @@ pub struct DeviceInfo {
     pub os_version: String,
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Rect {
     pub x1: i32,
     pub y1: i32,
@@ -32,6 +33,14 @@ pub struct Rect {
 impl Rect {
     pub fn center(&self) -> (i32, i32) {
         ((self.x1 + self.x2) / 2, (self.y1 + self.y2) / 2)
+    }
+
+    pub fn width(&self) -> i32 {
+        self.x2 - self.x1
+    }
+
+    pub fn height(&self) -> i32 {
+        self.y2 - self.y1
     }
 
     pub fn is_valid(&self, screen_w: i32, screen_h: i32) -> bool {
@@ -54,6 +63,7 @@ pub struct RawUiNode {
     pub enabled: bool,
     pub focused: bool,
     pub checked: Option<bool>,
+    pub password: bool,
     pub visible: bool,
     pub bounds: Rect,
     pub children: Vec<RawUiNode>,
@@ -129,6 +139,7 @@ pub fn sweep_coords(direction: SwipeDirection, width: i32, height: i32) -> (i32,
 pub trait DeviceDriver {
     async fn list_devices(&self) -> anyhow::Result<Vec<DeviceInfo>>;
     async fn screen_size(&self, device_id: &str) -> anyhow::Result<(i32, i32)>;
+    async fn foreground_package(&self, device_id: &str) -> anyhow::Result<String>;
     async fn dump_ui_tree(&self, device_id: &str) -> anyhow::Result<(String, RawUiNode)>;
     async fn tap(&self, device_id: &str, x: i32, y: i32, long_press: bool) -> anyhow::Result<()>;
     async fn input_text(&self, device_id: &str, text: &str, submit: bool) -> anyhow::Result<()>;
@@ -154,6 +165,7 @@ pub trait DeviceDriver {
 pub trait DynDeviceDriver: Send + Sync {
     async fn list_devices(&self) -> anyhow::Result<Vec<DeviceInfo>>;
     async fn screen_size(&self, device_id: &str) -> anyhow::Result<(i32, i32)>;
+    async fn foreground_package(&self, device_id: &str) -> anyhow::Result<String>;
     async fn dump_ui_tree(&self, device_id: &str) -> anyhow::Result<(String, RawUiNode)>;
     async fn tap(&self, device_id: &str, x: i32, y: i32, long_press: bool) -> anyhow::Result<()>;
     async fn input_text(&self, device_id: &str, text: &str, submit: bool) -> anyhow::Result<()>;
@@ -183,6 +195,10 @@ impl DynDeviceDriver for android::AndroidDriver {
 
     async fn screen_size(&self, device_id: &str) -> anyhow::Result<(i32, i32)> {
         DeviceDriver::screen_size(self, device_id).await
+    }
+
+    async fn foreground_package(&self, device_id: &str) -> anyhow::Result<String> {
+        DeviceDriver::foreground_package(self, device_id).await
     }
 
     async fn dump_ui_tree(&self, device_id: &str) -> anyhow::Result<(String, RawUiNode)> {
@@ -239,6 +255,10 @@ impl DynDeviceDriver for ios::IosDriver {
         DeviceDriver::screen_size(self, device_id).await
     }
 
+    async fn foreground_package(&self, device_id: &str) -> anyhow::Result<String> {
+        DeviceDriver::foreground_package(self, device_id).await
+    }
+
     async fn dump_ui_tree(&self, device_id: &str) -> anyhow::Result<(String, RawUiNode)> {
         DeviceDriver::dump_ui_tree(self, device_id).await
     }
@@ -283,6 +303,89 @@ impl DynDeviceDriver for ios::IosDriver {
     }
 }
 
+/// Returns true when `device_id` looks like an iOS simulator UDID (a
+/// 36-character hyphenated UUID). Android IDs such as `emulator-5554` never
+/// match, so the Android backend is the default.
+pub fn is_ios_device(device_id: &str) -> bool {
+    let bytes = device_id.as_bytes();
+    if bytes.len() != 36 {
+        return false;
+    }
+    for (i, b) in bytes.iter().enumerate() {
+        let ok = match i {
+            8 | 13 | 18 | 23 => *b == b'-',
+            _ => b.is_ascii_hexdigit(),
+        };
+        if !ok {
+            return false;
+        }
+    }
+    true
+}
+
+/// Dispatches calls to the Android or iOS backend and resolves an optional
+/// `device_id` to exactly one connected target.
+pub struct DriverManager {
+    android: Arc<dyn DynDeviceDriver>,
+    ios: Arc<dyn DynDeviceDriver>,
+}
+
+impl DriverManager {
+    pub fn new(android: Arc<dyn DynDeviceDriver>, ios: Arc<dyn DynDeviceDriver>) -> Self {
+        Self { android, ios }
+    }
+
+    pub fn android(&self) -> &dyn DynDeviceDriver {
+        self.android.as_ref()
+    }
+
+    pub fn ios(&self) -> &dyn DynDeviceDriver {
+        self.ios.as_ref()
+    }
+
+    pub fn driver_for(&self, device_id: &str) -> &dyn DynDeviceDriver {
+        if is_ios_device(device_id) {
+            self.ios.as_ref()
+        } else {
+            self.android.as_ref()
+        }
+    }
+
+    /// Resolve an optional `device_id` to a concrete target.
+    ///
+    /// When `device_id` is `None`, both backends are queried: zero connected
+    /// devices returns a "run phonecut doctor" error, and more than one returns
+    /// an error listing the available ids so the caller can disambiguate.
+    pub async fn resolve(&self, device_id: Option<&str>) -> anyhow::Result<String> {
+        let Some(device_id) = device_id else {
+            let (android, ios) = tokio::join!(self.android.list_devices(), self.ios.list_devices());
+            let mut devices = Vec::new();
+            match android {
+                Ok(mut found) => devices.append(&mut found),
+                Err(err) => tracing::warn!("android device discovery failed: {err:#}"),
+            }
+            match ios {
+                Ok(mut found) => devices.append(&mut found),
+                Err(err) => tracing::warn!("ios device discovery failed: {err:#}"),
+            }
+            return match devices.len() {
+                0 => anyhow::bail!(
+                    "No active Android devices or booted iOS Simulators found. Run 'phonecut doctor' to check your setup."
+                ),
+                1 => Ok(devices.remove(0).device_id),
+                _ => {
+                    let ids: Vec<&str> = devices.iter().map(|d| d.device_id.as_str()).collect();
+                    anyhow::bail!(
+                        "Multiple devices/simulators are connected: {}. Specify device_id with one of these ids.",
+                        ids.join(", ")
+                    );
+                }
+            };
+        };
+        Ok(device_id.to_string())
+    }
+}
+
 /// Write an executable shell script from a child process so no open write handle
 /// exists in the test process for other concurrently spawned children to inherit
 /// (which can otherwise fail `execve` with `ETXTBSY`).
@@ -322,13 +425,15 @@ mod tests {
     use super::Rect;
 
     #[test]
-    fn rect_center_averages_coordinates() {
+    fn rect_width_and_height_derive_from_bounds() {
         let r = Rect {
             x1: 10,
             y1: 20,
             x2: 30,
             y2: 50,
         };
+        assert_eq!(r.width(), 20);
+        assert_eq!(r.height(), 30);
         assert_eq!(r.center(), (20, 35));
     }
 
@@ -455,6 +560,10 @@ mod tests {
         }
 
         async fn screenshot_png(&self, _device_id: &str) -> anyhow::Result<Vec<u8>> {
+            unimplemented!()
+        }
+
+        async fn foreground_package(&self, _device_id: &str) -> anyhow::Result<String> {
             unimplemented!()
         }
 

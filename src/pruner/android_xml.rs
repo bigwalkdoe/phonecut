@@ -96,6 +96,7 @@ fn node_from_start(start: &BytesStart<'_>) -> anyhow::Result<RawUiNode> {
     let mut enabled = true;
     let mut focused = false;
     let mut checked: Option<bool> = None;
+    let mut password = false;
     let mut visible = true;
     let mut bounds: Option<Rect> = None;
 
@@ -118,6 +119,7 @@ fn node_from_start(start: &BytesStart<'_>) -> anyhow::Result<RawUiNode> {
             b"enabled" => enabled = parse_bool(&value, "enabled")?,
             b"focused" => focused = parse_bool(&value, "focused")?,
             b"checked" => checked = parse_optional_bool(&value, "checked")?,
+            b"password" => password = parse_bool(&value, "password")?,
             b"visible" => visible = parse_bool(&value, "visible")?,
             b"bounds" => bounds = Some(parse_bounds(&value)?),
             _ => {}
@@ -137,6 +139,7 @@ fn node_from_start(start: &BytesStart<'_>) -> anyhow::Result<RawUiNode> {
         enabled,
         focused,
         checked,
+        password,
         visible,
         bounds,
         children: Vec::new(),
