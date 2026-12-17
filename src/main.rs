@@ -3,7 +3,7 @@ use base64::Engine as _;
 use clap::{Parser, Subcommand};
 use phonecut::config::Config;
 use phonecut::driver::DeviceInfo;
-use phonecut::mcp::tools::{ToolContent, ToolResult, Tools};
+use phonecut::mcp::tools::{ToolContent, ToolExecutor, ToolResult};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -123,7 +123,7 @@ fn init_tracing() {
 async fn cmd_serve() -> Result<()> {
     init_tracing();
     let config = Config::from_env()?;
-    let tools = Tools::new(config);
+    let tools = ToolExecutor::new(config);
     phonecut::mcp::run_stdio(tools).await
 }
 
@@ -183,7 +183,7 @@ fn check_tool(program: &str, args: &[&str]) -> Result<(), String> {
 }
 
 async fn list_device_count(config: Config) -> Option<usize> {
-    let tools = Tools::new(config);
+    let tools = ToolExecutor::new(config);
     let result = tools.call("mobile_list_devices", json!({})).await?;
     if result.is_error {
         return None;
@@ -197,13 +197,13 @@ async fn list_device_count(config: Config) -> Option<usize> {
 }
 
 async fn cmd_devices() -> Result<()> {
-    let tools = Tools::new(Config::from_env()?);
+    let tools = ToolExecutor::new(Config::from_env()?);
     let result = call_tool(&tools, "mobile_list_devices", json!({})).await?;
     print_text(&result)
 }
 
 async fn cmd_tree(device: Option<&str>, include_non_interactive: bool) -> Result<()> {
-    let tools = Tools::new(Config::from_env()?);
+    let tools = ToolExecutor::new(Config::from_env()?);
     let device = resolve_device(&tools, device).await?;
     let result = call_tool(
         &tools,
@@ -221,7 +221,7 @@ async fn cmd_tree(device: Option<&str>, include_non_interactive: bool) -> Result
 }
 
 async fn cmd_tap(device: Option<&str>, ref_id: u32) -> Result<()> {
-    let tools = Tools::new(Config::from_env()?);
+    let tools = ToolExecutor::new(Config::from_env()?);
     let device = resolve_device(&tools, device).await?;
     let path = cache_path()?;
     let store = load_store(&path)?;
@@ -241,7 +241,7 @@ async fn cmd_tap(device: Option<&str>, ref_id: u32) -> Result<()> {
 }
 
 async fn cmd_type(device: Option<&str>, ref_id: u32, text: &str, submit: bool) -> Result<()> {
-    let tools = Tools::new(Config::from_env()?);
+    let tools = ToolExecutor::new(Config::from_env()?);
     let device = resolve_device(&tools, device).await?;
     let path = cache_path()?;
     let store = load_store(&path)?;
@@ -261,7 +261,7 @@ async fn cmd_type(device: Option<&str>, ref_id: u32, text: &str, submit: bool) -
 }
 
 async fn cmd_app(device: Option<&str>, action: AppActionCmd) -> Result<()> {
-    let tools = Tools::new(Config::from_env()?);
+    let tools = ToolExecutor::new(Config::from_env()?);
     let device = resolve_device(&tools, device).await?;
     let (action, target) = match action {
         AppActionCmd::Launch { target } => ("launch", target),
@@ -284,7 +284,7 @@ async fn cmd_screenshot(
     max_dimension: u32,
     annotate_refs: bool,
 ) -> Result<()> {
-    let tools = Tools::new(Config::from_env()?);
+    let tools = ToolExecutor::new(Config::from_env()?);
     let device = resolve_device(&tools, device).await?;
     let result = call_tool(
         &tools,
@@ -334,7 +334,7 @@ async fn cmd_logs(
     level: &str,
     tail: usize,
 ) -> Result<()> {
-    let tools = Tools::new(Config::from_env()?);
+    let tools = ToolExecutor::new(Config::from_env()?);
     let device = resolve_device(&tools, device).await?;
     let result = call_tool(
         &tools,
@@ -350,7 +350,7 @@ async fn cmd_logs(
     print_text(&result)
 }
 
-async fn call_tool(tools: &Tools, name: &str, args: Value) -> Result<ToolResult> {
+async fn call_tool(tools: &ToolExecutor, name: &str, args: Value) -> Result<ToolResult> {
     tools
         .call(name, args)
         .await
@@ -387,7 +387,7 @@ fn print_text(result: &ToolResult) -> Result<()> {
     Ok(())
 }
 
-async fn resolve_device(tools: &Tools, explicit: Option<&str>) -> Result<String> {
+async fn resolve_device(tools: &ToolExecutor, explicit: Option<&str>) -> Result<String> {
     if let Some(device) = explicit {
         return Ok(device.to_string());
     }

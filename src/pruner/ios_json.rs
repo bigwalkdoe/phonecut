@@ -57,6 +57,7 @@ fn parse_idb_value(value: Value) -> Result<RawUiNode> {
                 enabled: true,
                 focused: false,
                 checked: None,
+                password: false,
                 visible: true,
                 bounds,
                 children,
@@ -102,6 +103,16 @@ fn parse_node(map: &serde_json::Map<String, Value>) -> Result<RawUiNode> {
             .map(|hidden| !hidden)
             .unwrap_or(true),
     };
+    let password = first_bool(
+        map,
+        &[
+            "password",
+            "isPassword",
+            "secureTextEntry",
+            "isSecureTextEntry",
+        ],
+    )
+    .unwrap_or_else(|| class_name.contains("SecureTextField"));
     let bounds = parse_bounds(map)?;
     let children = match map.get("children") {
         Some(Value::Array(items)) => {
@@ -128,6 +139,7 @@ fn parse_node(map: &serde_json::Map<String, Value>) -> Result<RawUiNode> {
         enabled,
         focused,
         checked,
+        password,
         visible,
         bounds,
         children,

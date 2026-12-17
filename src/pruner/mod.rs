@@ -20,6 +20,7 @@ fn empty_root() -> RawUiNode {
         enabled: true,
         focused: false,
         checked: None,
+        password: false,
         visible: true,
         bounds: Rect {
             x1: 0,
@@ -47,11 +48,7 @@ fn stage1_cull(node: RawUiNode, screen_w: i32, screen_h: i32) -> Option<RawUiNod
     Some(node)
 }
 
-/// Apply the four-stage pruning pipeline to a raw UI tree.
-///
-/// Stages 1 (viewport/visibility culling) through 3 (structural flattening)
-/// run here; Stage 4 (refs + compact Markdown) is completed in Task 5. The
-/// returned `refs` and `markdown` are empty until then.
+/// Returns `true` if `node` carries a non-empty direct `text` or `content_desc`.
 fn has_direct_label(node: &RawUiNode) -> bool {
     node.text
         .as_deref()
@@ -385,6 +382,7 @@ pub fn prune_tree_opts(
                 enabled: true,
                 focused: false,
                 checked: None,
+                password: false,
                 visible: true,
                 bounds,
                 children: roots,
@@ -427,6 +425,7 @@ mod tests {
             enabled: true,
             focused: false,
             checked: None,
+            password: false,
             visible,
             bounds,
             children: Vec::new(),
@@ -593,6 +592,7 @@ mod tests {
             enabled: true,
             focused: false,
             checked: None,
+            password: false,
             visible: true,
             bounds,
             children: Vec::new(),

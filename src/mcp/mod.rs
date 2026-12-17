@@ -4,14 +4,14 @@ use anyhow::Result;
 use serde_json::{json, Value};
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
 
-use crate::mcp::tools::Tools;
+use crate::mcp::tools::ToolExecutor;
 
 pub struct McpServer {
-    tools: Tools,
+    tools: ToolExecutor,
 }
 
 impl McpServer {
-    pub fn new(tools: Tools) -> Self {
+    pub fn new(tools: ToolExecutor) -> Self {
         Self { tools }
     }
 
@@ -44,7 +44,7 @@ impl McpServer {
             "tools/list" => Some(json!({
                 "jsonrpc": "2.0",
                 "id": id,
-                "result": Tools::list_tools()
+                "result": ToolExecutor::list_tools()
             })),
             "tools/call" => Some(self.handle_tools_call(id, obj.get("params")).await),
             _ => Some(error_response(
@@ -116,7 +116,7 @@ impl McpServer {
         Some(serde_json::to_string(&resp).expect("json"))
     }
 
-    pub async fn serve<R, W>(tools: Tools, reader: R, writer: W) -> Result<()>
+    pub async fn serve<R, W>(tools: ToolExecutor, reader: R, writer: W) -> Result<()>
     where
         R: AsyncRead + Unpin,
         W: AsyncWrite + Unpin,
@@ -138,7 +138,7 @@ impl McpServer {
     }
 }
 
-pub async fn run_stdio(tools: Tools) -> Result<()> {
+pub async fn run_stdio(tools: ToolExecutor) -> Result<()> {
     let stdin = tokio::io::stdin();
     let stdout = tokio::io::stdout();
     McpServer::serve(tools, stdin, stdout).await
@@ -161,25 +161,25 @@ mod tests {
     use crate::config::Config;
     use crate::driver::Platform;
     use crate::mcp::tools::test_support::{device, MockDriver};
-    use crate::mcp::tools::Tools;
+    use crate::mcp::tools::ToolExecutor;
     use serde_json::{json, Value};
     use std::sync::Arc;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-    fn test_tools() -> Tools {
-        Tools::with_drivers(
+    fn test_tools() -> ToolExecutor {
+        ToolExecutor::with_drivers(
             Config::default(),
             Arc::new(MockDriver::default()),
             Arc::new(MockDriver::default()),
         )
     }
 
-    fn test_tools_with_android_device() -> Tools {
+    fn test_tools_with_android_device() -> ToolExecutor {
         let android = Arc::new(MockDriver {
             devices: vec![device(Platform::Android, "emulator-5554")],
             ..Default::default()
         });
-        Tools::with_drivers(Config::default(), android, Arc::new(MockDriver::default()))
+        ToolExecutor::with_drivers(Config::default(), android, Arc::new(MockDriver::default()))
     }
 
     #[tokio::test]

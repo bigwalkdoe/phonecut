@@ -1,20 +1,20 @@
-# `phonecut` — Master Engineering & Architecture Blueprint
+# `phonecut` — Master Engineering & Architecture Specification
 
 ## 1. Overview & Product Vision
-`phonecut` is a fast, zero-dependency, single-binary **Model Context Protocol (MCP) server** written in Rust that enables AI coding agents (OpenCode, Cursor, Claude Code) to inspect, drive, and debug **Android devices/emulators** and **iOS Simulators**.
+`phonecut` is a fast, zero-dependency, single-binary **Model Context Protocol (MCP) server & CLI** written in Rust that enables AI coding agents (OpenCode, Cursor, Claude Code) to inspect, drive, and debug **Android devices/emulators** and **iOS Simulators**.
 
-Instead of relying on slow, token-expensive raw screenshot loops, `phonecut` dumps native accessibility hierarchies (`uiautomator` on Android, `idb` on iOS), prunes non-interactive layout bloat by ~85%, assigns deterministic numeric `[ref_id]` aliases to interactive elements, and executes sub-second actions.
+Instead of relying on slow, token-expensive raw screenshot loops, `phonecut` dumps native accessibility hierarchies (`uiautomator` on Android, `idb` on iOS), slices away ~85–93% of non-interactive layout bloat, assigns deterministic numeric `[ref_id]` aliases to interactive elements, and executes sub-second actions via MCP `stdio` tools or direct CLI commands.
 
 ---
 
 ## 2. Tech Stack & Crate Selection
 * **Language:** Rust (Edition 2021, MSRV 1.80+)
 * **Async Runtime:** `tokio` (`full` features) for async subprocess execution (`adb`, `xcrun`, `idb`) and stdio JSON-RPC transport.
-* **MCP Transport & Protocol:** `rmcp` (official Rust MCP SDK) or lightweight custom `serde_json` JSON-RPC 2.0 over `tokio::io::{stdin, stdout}` (prefer `rmcp` if available, fallback to clean JSON-RPC 2.0 `stdio` handler with `schemars` for tool schemas).
-* **CLI Framework:** `clap` (`derive` feature) for `phonecut serve`, `phonecut install`, and `phonecut doctor`.
+* **MCP Transport & Protocol:** JSON-RPC 2.0 over `tokio::io::{stdin, stdout}` implementing the Model Context Protocol (`initialize`, `notifications/initialized`, `tools/list`, `tools/call`) with `schemars` for strict JSON Schema generation.
+* **CLI Framework:** `clap` (`derive` + `env` features) supporting both MCP server mode (`phonecut serve`) and direct agent CLI commands (`phonecut devices`, `phonecut tree`, `phonecut tap`, etc.).
 * **XML Parsing:** `quick-xml` for zero-allocation, high-speed parsing of Android `uiautomator` dumps.
-* **Image Processing (Set-of-Mark):** `image` + `imageproc` + `ab_glyph` (with an embedded minimal TTF font via `include_bytes!`) for downscaling screenshots and drawing `[ref_id]` bounding boxes.
-* **Error Handling & Logging:** `anyhow`, `thiserror`, and `tracing` (configured strictly to write to `stderr` so `stdout` remains clean for MCP JSON-RPC frames).
+* **Image Processing (Set-of-Mark):** `image` + `imageproc` + `ab_glyph` + `base64` (with an embedded minimal TTF font via `include_bytes!`) for downscaling screenshots and drawing `[ref_id]` bounding boxes.
+* **Guardrails & Logging:** `globset`, `dirs`, `regex`, `anyhow`, `thiserror`, and `tracing` (configured strictly to write to `stderr` so `stdout` remains 100% clean for MCP JSON-RPC frames and CLI output).
 
 ---
 
@@ -22,29 +22,36 @@ Instead of relying on slow, token-expensive raw screenshot loops, `phonecut` dum
 ```text
 phonecut/
 ├── Cargo.toml
+├── README.md
 ├── SPEC.md
+├── LICENSE
 ├── assets/
-│   └── JetBrainsMono-Regular.ttf   # Minimal embedded font for Set-of-Mark overlays
+│   └── JetBrainsMono-Regular.ttf       # Minimal embedded font for Set-of-Mark overlays
+├── tests/
+│   └── fixtures/
+│       ├── android_login_noisy.xml     # Android uiautomator XML test fixture
+│       ├── ios_login_noisy.json        # iOS idb describe-all JSON test fixture
+│       └── sample_ui.xml               # Shared pruner fixture
 └── src/
-    ├── main.rs                     # CLI entrypoint (`serve`, `install`, `doctor`)
-    ├── config.rs                   # Guardrails, package allow/denylists, settle delays
+    ├── main.rs                         # CLI entrypoint (`serve`, `install`, `doctor`, plus direct action commands)
+    ├── config.rs                       # Guardrails, package allow/denylists, settle delays
     ├── mcp/
-    │   ├── mod.rs                  # MCP server initialization & stdio loop
-    │   └── tools.rs                # 8 MCP tool definitions, JSON schemas & handlers
+    │   ├── mod.rs                      # JSON-RPC 2.0 stdio transport loop & handshake
+    │   └── tools.rs                    # 8 MCP tool definitions, JSON schemas & shared execution handlers
     ├── driver/
-    │   ├── mod.rs                  # `DeviceDriver` trait + unified types (`UiNode`, `Rect`, `DeviceInfo`)
-    │   ├── android.rs              # `adb` backend (`uiautomator`, `input`, `am`, `logcat`, `screencap`)
-    │   └── ios.rs                  # `xcrun simctl` + `idb` backend
+    │   ├── mod.rs                      # `DeviceDriver` trait, `DriverManager` auto-router, unified types
+    │   ├── android.rs                  # `adb` backend (`uiautomator`, `input`, `am`, `logcat`, `screencap`)
+    │   └── ios.rs                      # `xcrun simctl` + `idb` backend
     ├── pruner/
-    │   ├── mod.rs                  # 4-stage UI tree pruning pipeline & Markdown serializer
-    │   ├── android_xml.rs          # `quick-xml` parser for Android hierarchy
-    │   └── ios_json.rs             # `serde_json` parser for `idb ui describe-all`
+    │   ├── mod.rs                      # 4-stage UI tree pruning pipeline & Markdown serializer
+    │   ├── android_xml.rs              # `quick-xml` parser for Android hierarchy
+    │   └── ios_json.rs                 # `serde_json` parser for `idb ui describe-all`
     ├── state/
-    │   └── ref_cache.rs            # Per-device stateful `[ref_id] -> Rect` bounding box cache
+    │   └── ref_cache.rs                # In-memory + `/tmp/phonecut-refs-<device_id>.json` bounding box cache
     ├── vision/
-    │   └── annotator.rs            # Screenshot downscaling & Set-of-Mark `[ref_id]` box renderer
+    │   └── annotator.rs                # Screenshot downscaling & Set-of-Mark `[ref_id]` box renderer
     └── installer/
-        └── mod.rs                  # Auto-configures OpenCode, Cursor, and Claude Code MCP JSONs
+        └── mod.rs                      # Auto-configures OpenCode, Cursor, and Claude Code MCP JSONs
 ```
 
 ---
@@ -52,7 +59,11 @@ phonecut/
 ## 4. Core Abstractions (`src/driver/mod.rs`)
 
 ```rust
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+use anyhow::Result;
+use async_trait::async_trait;
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum Platform {
     Android,
@@ -68,7 +79,7 @@ pub struct DeviceInfo {
     pub os_version: String,
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Rect {
     pub x1: i32,
     pub y1: i32,
@@ -80,6 +91,15 @@ impl Rect {
     pub fn center(&self) -> (i32, i32) {
         ((self.x1 + self.x2) / 2, (self.y1 + self.y2) / 2)
     }
+
+    pub fn width(&self) -> i32 {
+        self.x2 - self.x1
+    }
+
+    pub fn height(&self) -> i32 {
+        self.y2 - self.y1
+    }
+
     pub fn is_valid(&self, screen_w: i32, screen_h: i32) -> bool {
         self.x2 > self.x1
             && self.y2 > self.y1
@@ -90,74 +110,180 @@ impl Rect {
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct RawUiNode {
-    pub class_name: String,
-    pub resource_id: Option<String>,
+    pub class_name: String,       // Short class name, e.g., "EditText", "Button", "ViewGroup"
+    pub resource_id: Option<String>, // Resource identifier, e.g., "com.example:id/email_input"
     pub text: Option<String>,
     pub content_desc: Option<String>,
     pub clickable: bool,
     pub enabled: bool,
     pub focused: bool,
     pub checked: Option<bool>,
+    pub password: bool,           // Secure/password field (e.g., password="true" / secure text entry)
     pub visible: bool,
     pub bounds: Rect,
     pub children: Vec<RawUiNode>,
 }
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum SwipeDirection {
+    Up,
+    Down,
+    Left,
+    Right,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+pub enum DeviceKey {
+    Back,
+    Home,
+    Enter,
+}
+
+impl DeviceKey {
+    pub fn keycode(self) -> i32 {
+        match self {
+            DeviceKey::Back => 4,
+            DeviceKey::Home => 3,
+            DeviceKey::Enter => 66,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum AppAction {
+    Launch,
+    Stop,
+    ClearData,
+    OpenDeeplink,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+pub enum LogLevel {
+    Error,
+    Warn,
+    Info,
+}
+
+impl LogLevel {
+    pub fn rank(self) -> u8 {
+        match self {
+            LogLevel::Error => 3,
+            LogLevel::Warn => 2,
+            LogLevel::Info => 1,
+        }
+    }
+}
+
+#[async_trait]
+pub trait DeviceDriver: Send + Sync {
+    async fn list_devices(&self) -> Result<Vec<DeviceInfo>>;
+    async fn screen_size(&self, device_id: &str) -> Result<(i32, i32)>;
+    async fn foreground_package(&self, device_id: &str) -> Result<String>;
+    async fn dump_ui_tree(&self, device_id: &str) -> Result<(String, RawUiNode)>;
+    async fn tap(&self, device_id: &str, x: i32, y: i32, long_press: bool) -> Result<()>;
+    async fn input_text(&self, device_id: &str, text: &str, submit: bool) -> Result<()>;
+    async fn swipe(&self, device_id: &str, direction: SwipeDirection) -> Result<()>;
+    async fn press_key(&self, device_id: &str, key: DeviceKey) -> Result<()>;
+    async fn app_control(&self, device_id: &str, action: AppAction, target: &str) -> Result<String>;
+    async fn screenshot_png(&self, device_id: &str) -> Result<Vec<u8>>;
+    async fn get_logs(&self, device_id: &str, filter: Option<&str>, level: LogLevel, tail: usize) -> Result<String>;
+}
 ```
 
-### `DeviceDriver` Trait
-Every platform backend must implement:
-* `async fn list_devices(&self) -> Result<Vec<DeviceInfo>>`
-* `async fn screen_size(&self, device_id: &str) -> Result<(i32, i32)>`
-* `async fn dump_ui_tree(&self, device_id: &str) -> Result<(String, RawUiNode)>` *(returns `(foreground_activity_or_bundle, root_node)`)*
-* `async fn tap(&self, device_id: &str, x: i32, y: i32, long_press: bool) -> Result<()>`
-* `async fn input_text(&self, device_id: &str, text: &str, submit: bool) -> Result<()>`
-* `async fn swipe(&self, device_id: &str, direction: SwipeDirection) -> Result<()>`
-* `async fn press_key(&self, device_id: &str, key: DeviceKey) -> Result<()>`
-* `async fn app_control(&self, device_id: &str, action: AppAction, target: &str) -> Result<String>`
-* `async fn screenshot_png(&self, device_id: &str) -> Result<Vec<u8>>`
-* `async fn get_logs(&self, device_id: &str, filter: Option<&str>, level: LogLevel, tail: usize) -> Result<String>`
+### Device Auto-Resolution (`DriverManager`)
+* When `device_id` is `None` or omitted in any MCP tool or CLI call:
+  * Query both `AndroidDriver` and `IosDriver`.
+  * If **exactly 1** device/simulator is connected/booted, automatically select it.
+  * If **0** are connected, return a clear error: `"No active Android devices or booted iOS Simulators found. Run 'phonecut doctor' to check your setup."`
+  * If **>1** are connected, return a clear error listing the available `device_id`s and asking the caller to specify `device_id`.
+
+An explicit `device_id` is passed through to the backend selected by ID shape (36-char hyphenated UUID → iOS; anything else → Android).
 
 ---
 
 ## 5. Exact MCP Tools Specification (8 Tools)
-All tools return structured MCP text content. Any action modifying UI state waits `config.settle_ms` (default `400ms`) before resolving.
+Both the MCP server (`tools/call`) and CLI subcommands delegate to a unified `ToolExecutor` struct. Any state-mutating action (`tap`, `input_text`, `swipe_or_key`, `app_control`) sleeps `config.settle_ms` (default `400ms`) after execution before returning. `device_id` is optional on every tool and auto-resolved via `DriverManager`.
 
-1. **`mobile_list_devices`**
-   * **Input:** `{}`
-   * **Behavior:** Queries `adb devices -l` and `xcrun simctl list devices booted --json` concurrently, returning a combined list of active targets.
-2. **`mobile_app_control`**
-   * **Input:** `{ "device_id": string, "action": "launch" | "stop" | "clear_data" | "open_deeplink", "target": string }`
-   * **Guardrail Check:** Rejects if `target` matches `deny_packages` (or is absent from `allow_packages` when configured).
-   * **Android Mapping:**
-     * `launch`: `adb -s <id> shell monkey -p <target> -c android.intent.category.LAUNCHER 1`
-     * `stop`: `adb -s <id> shell am force-stop <target>`
-     * `clear_data`: `adb -s <id> shell pm clear <target>`
-     * `open_deeplink`: `adb -s <id> shell am start -W -a android.intent.action.VIEW -d "<target>"`
-   * **iOS Mapping:**
-     * `launch`: `xcrun simctl launch <id> <target>`
-     * `stop`: `xcrun simctl terminate <id> <target>`
-     * `clear_data`: Uninstall + reinstall or reset app container via `simctl get_app_container <id> <target> data`
-     * `open_deeplink`: `xcrun simctl openurl <id> "<target>"`
-3. **`mobile_get_ui_tree`**
-   * **Input:** `{ "device_id": string, "include_non_interactive": bool (default false) }`
-   * **Behavior:** Dumps raw hierarchy, runs the 4-stage pruner, populates `RefCache` for `device_id`, and returns compact Markdown.
-4. **`mobile_screenshot`**
-   * **Input:** `{ "device_id": string, "max_dimension": u32 (default 1024), "annotate_refs": bool (default true) }`
-   * **Behavior:** Captures PNG (`adb exec-out screencap -p` or `xcrun simctl io <id> screenshot --type=png -`), scales proportionally so `max(w, h) <= max_dimension`, and if `annotate_refs == true`, draws colored bounding boxes + `[ref_id]` tags from `RefCache`. Returns base64 PNG image content.
-5. **`mobile_get_logs`**
-   * **Input:** `{ "device_id": string, "package_filter": string?, "level": "error" | "warn" | "info" (default "error"), "tail_lines": usize (default 50) }`
-   * **Behavior:** Fetches recent `adb logcat -d` or `xcrun simctl spawn <id> log show --last 30s` filtered by level and process/package name.
-6. **`mobile_tap`**
-   * **Input:** `{ "device_id": string, "ref_id": u32?, "x": i32?, "y": i32?, "long_press": bool (default false) }`
-   * **Behavior:** Resolves `(x, y)` from `RefCache.get(device_id, ref_id).center()` (or uses explicit `x, y` fallback). Executes tap (`adb shell input tap x y` or `swipe x y x y 800` for long press; `idb ui tap --udid <id> x y`).
-7. **`mobile_input_text`**
-   * **Input:** `{ "device_id": string, "ref_id": u32?, "text": string, "submit": bool (default false) }`
-   * **Behavior:** If `ref_id` is provided, taps it first and sleeps `150ms` to ensure keyboard focus. Escapes shell characters cleanly (`%s` for spaces on Android `input text`), types text, and optionally sends `KEYCODE_ENTER` (`66`).
-8. **`mobile_swipe_or_key`**
-   * **Input:** `{ "device_id": string, "direction": "up" | "down" | "left" | "right"?, "key": "back" | "home" | "enter"? }`
-   * **Behavior:** Computes percentage-based swipe coordinates (20% -> 80% along screen axis, 300ms duration) or dispatches hardware key events.
+### Tool 1: `mobile_list_devices`
+* **Description:** `List all connected Android devices/emulators and booted iOS Simulators.`
+* **Parameters:** `{}`
+* **Output:** JSON array of `DeviceInfo` objects.
+
+### Tool 2: `mobile_app_control`
+* **Description:** `Launch, force-stop, clear data, or open a deep link URI on a mobile app.`
+* **Parameters:**
+  * `device_id`: `string?` (auto-resolved when omitted)
+  * `action`: `"launch" | "stop" | "clear_data" | "open_deeplink"` (required)
+  * `target`: `string` (required — package name, bundle ID, or deep link URI)
+* **Guardrail:** Checks `config.check_package_allowed(&target)` before executing.
+* **Platform Commands:**
+  * **Android:**
+    * `launch`: `adb -s <id> shell monkey -p <target> -c android.intent.category.LAUNCHER 1`
+    * `stop`: `adb -s <id> shell am force-stop <target>`
+    * `clear_data`: `adb -s <id> shell pm clear <target>`
+    * `open_deeplink`: `adb -s <id> shell am start -W -a android.intent.action.VIEW -d "<target>"`
+  * **iOS:**
+    * `launch`: `xcrun simctl launch <id> <target>`
+    * `stop`: `xcrun simctl terminate <id> <target>`
+    * `clear_data`: `xcrun simctl terminate <id> <target>` followed by wiping the container returned by `xcrun simctl get_app_container <id> <target> data` (recreating `Documents`, `Library`, `tmp`).
+    * `open_deeplink`: `xcrun simctl openurl <id> "<target>"`
+
+### Tool 3: `mobile_get_ui_tree`
+* **Description:** `Dump and prune the current screen's accessibility hierarchy into a token-efficient interactive element list with [ref_id] tags.`
+* **Parameters:**
+  * `device_id`: `string?` (auto-resolved when omitted)
+  * `include_non_interactive`: `bool` (optional, default `false`)
+* **Platform Commands:**
+  * **Android:** `adb -s <id> exec-out uiautomator dump /dev/tty` (strip trailing `UI hierchary dumped to: /dev/tty` text if present) + foreground activity via `adb -s <id> shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'`.
+  * **iOS:** `idb ui describe-all --udid <id> --json`.
+
+### Tool 4: `mobile_screenshot`
+* **Description:** `Capture a device screenshot as PNG, optionally annotated with ref labels.`
+* **Parameters:**
+  * `device_id`: `string?` (auto-resolved when omitted)
+  * `max_dimension`: `u32` (default `1024`)
+  * `annotate_refs`: `bool` (default `true`)
+* **Behavior:** Captures PNG (`adb exec-out screencap -p` or `xcrun simctl io <id> screenshot --type=png -`), scales proportionally so `max(w, h) <= max_dimension`, and if `annotate_refs == true`, draws colored bounding boxes + `[ref_id]` tags from `RefCache`. Returns base64 PNG image content.
+
+### Tool 5: `mobile_get_logs`
+* **Description:** `Read recent device logs, optionally filtered by package and level.`
+* **Parameters:**
+  * `device_id`: `string?` (auto-resolved when omitted)
+  * `package_filter`: `string?`
+  * `level`: `"error" | "warn" | "info"` (default `"error"`)
+  * `tail_lines`: `usize` (default `50`)
+* **Behavior:** Fetches recent `adb logcat -d` or `xcrun simctl spawn <id> log show --last 30s` filtered by level and process/package name.
+
+### Tool 6: `mobile_tap`
+* **Description:** `Tap a cached ref or explicit coordinates on a device.`
+* **Parameters:**
+  * `device_id`: `string?` (auto-resolved when omitted)
+  * `ref_id`: `u32?`
+  * `x`: `i32?`
+  * `y`: `i32?`
+  * `long_press`: `bool` (default `false`)
+* **Behavior:** Resolves `(x, y)` from `RefCache.get(device_id, ref_id).center()` (or uses explicit `x, y` fallback). Executes tap (`adb shell input tap x y` or `swipe x y x y 800` for long press; `idb ui tap --udid <id> x y`). Requires exactly one of `ref_id` or both `x`/`y`.
+
+### Tool 7: `mobile_input_text`
+* **Description:** `Type text into a device, optionally focusing a ref first.`
+* **Parameters:**
+  * `device_id`: `string?` (auto-resolved when omitted)
+  * `ref_id`: `u32?`
+  * `text`: `string` (required)
+  * `submit`: `bool` (default `false`)
+* **Behavior:** If `ref_id` is provided, taps it first and sleeps `150ms` to ensure keyboard focus. Escapes shell characters cleanly (`%s` for spaces on Android `input text`), types text, and optionally sends `KEYCODE_ENTER` (`66`).
+
+### Tool 8: `mobile_swipe_or_key`
+* **Description:** `Swipe in a direction or press a hardware key.`
+* **Parameters:**
+  * `device_id`: `string?` (auto-resolved when omitted)
+  * `direction`: `"up" | "down" | "left" | "right"?`
+  * `key`: `"back" | "home" | "enter"?`
+* **Behavior:** Computes percentage-based swipe coordinates (20% -> 80% along screen axis, 300ms duration) or dispatches hardware key events. Requires exactly one of `direction` or `key`.
 
 ---
 
@@ -171,3 +297,6 @@ Raw `uiautomator` dumps often exceed 20,000 tokens. Apply these 4 deterministic 
 3. **Stage 3 — Structural Container Flattening:**
    * Recursively unwrap wrapper nodes (`FrameLayout`, `LinearLayout`, `RelativeLayout`, `ViewGroup`, `ScrollView`, `XCUIElementTypeOther`) that have `clickable == false`, no `text`, no `content_desc`, and no meaningful `resource_id`.
 4. **Stage 4 — Ref Assignment & Compact Serialization:**
+   * Assign contiguous `[ref_id]` values `1..=N` in DFS pre-order to clickable nodes only; non-clickable nodes receive no ref.
+   * Serialize a compact Markdown tree: one line per node, indented two spaces per depth with a `- ` marker, prefixed with `[ref_id] ` when clickable, then `class_name` and optional `text=...` / `content-desc=...` / `res=...` fields (JSON-escaped, omitted when empty or absent), `bounds="x1,y1,x2,y2"`, and the flags ` clickable`, ` enabled`, ` focused`, and ` checked=true|false` when set.
+   * Emit the resulting `PrunedTree { root, refs, markdown }`; `refs` maps each ref id to its `Rect` for action resolution.

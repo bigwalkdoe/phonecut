@@ -1,0 +1,25 @@
+<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
+<hierarchy rotation="0">
+  <node index="0" text="" resource-id="" class="android.widget.FrameLayout" package="com.example.login" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[0,0][1080,1920]">
+    <node index="1" text="" resource-id="" class="android.widget.FrameLayout" package="com.example.login" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[0,0][1080,120]">
+      <node index="2" text="" resource-id="" class="android.widget.ImageView" package="com.example.login" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[490,20][590,120]" />
+    </node>
+    <node index="3" text="" resource-id="" class="android.widget.FrameLayout" package="com.example.login" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[0,120][1080,860]">
+      <node index="4" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.login" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,160][1056,840]">
+        <node index="5" text="" resource-id="" class="android.widget.TextView" package="com.example.login" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,180][1056,240]">
+          <node index="6" text="Sign in" resource-id="" class="android.widget.TextView" package="com.example.login" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,180][1056,240]" />
+        </node>
+        <node index="7" text="" resource-id="" class="android.widget.TextView" package="com.example.login" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,280][1056,320]" />
+        <node index="8" text="Email" resource-id="com.example:id/email_input" class="android.widget.EditText" package="com.example.login" content-desc="" clickable="false" enabled="true" focused="false" checked="false" password="false" bounds="[24,400][1056,520]" />
+        <node index="9" text="" resource-id="com.example:id/password_input" class="android.widget.EditText" package="com.example.login" content-desc="" clickable="false" enabled="true" focused="false" checked="false" password="true" bounds="[24,560][1056,680]" />
+        <node index="10" text="" resource-id="" class="android.widget.TextView" package="com.example.login" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,720][1056,760]" />
+        <node index="11" text="Sign in" resource-id="com.example:id/sign_in_button" class="android.widget.Button" package="com.example.login" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[24,780][1056,900]" />
+      </node>
+    </node>
+    <node index="12" text="" resource-id="" class="android.widget.FrameLayout" package="com.example.login" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[0,900][1080,1920]">
+      <node index="13" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.login" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,1900][1056,1900]">
+        <node index="14" text="Forgot password?" resource-id="com.example:id/forgot" class="android.widget.TextView" package="com.example.login" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,920][1056,980]" />
+      </node>
+    </node>
+  </node>
+</hierarchy>
