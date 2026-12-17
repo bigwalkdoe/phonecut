@@ -3,20 +3,19 @@ use crate::driver::DeviceInfo;
 use crate::mcp::tools::{ToolContent, ToolExecutor, ToolResult};
 use anyhow::{anyhow, bail, Context, Result};
 use base64::Engine as _;
-use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::collections::BTreeMap;
 use std::fs;
 use std::io::{self, Write};
-use std::path::{Path, PathBuf};
-use std::process;
+use std::path::PathBuf;
 use tracing_subscriber::EnvFilter;
 
 use super::config_cmd;
 use super::output::{error_text, print_text};
+use super::refs;
 use super::AppActionCmd;
 use super::ConfigCmd;
 use super::KeyName;
+use super::RefsCmd;
 use super::Shell;
 use super::SwipeDir;
 
@@ -151,6 +150,26 @@ pub async fn cmd_config(command: ConfigCmd) -> Result<()> {
     }
 }
 
+pub async fn cmd_refs(command: RefsCmd) -> Result<()> {
+    let path = refs::cache_path()?;
+    let mut store = refs::load_store(&path)?;
+    match command {
+        RefsCmd::List => println!("{}", refs::render_list(&store)),
+        RefsCmd::Clear { device } => {
+            if refs::clear(&mut store, device.as_deref()) {
+                refs::save_store(&path, &store)?;
+                match device {
+                    Some(id) => println!("cleared ref cache for {id}"),
+                    None => println!("cleared ref cache"),
+                }
+            } else {
+                println!("no cached refs");
+            }
+        }
+    }
+    Ok(())
+}
+
 pub async fn cmd_tree(device: Option<&str>, include_non_interactive: bool) -> Result<()> {
     let tools = ToolExecutor::new(Config::from_env()?);
     let device = resolve_device(&tools, device).await?;
@@ -162,19 +181,19 @@ pub async fn cmd_tree(device: Option<&str>, include_non_interactive: bool) -> Re
     .await?;
     print_text(&result)?;
 
-    let path = cache_path()?;
-    let mut store = load_store(&path)?;
+    let path = refs::cache_path()?;
+    let mut store = refs::load_store(&path)?;
     let refs = tools.ref_cache().refs(&device);
-    store.insert(device.clone(), refs_to_store(&device, &refs));
-    save_store(&path, &store)
+    store.insert(device.clone(), refs::refs_to_store(&device, &refs));
+    refs::save_store(&path, &store)
 }
 
 pub async fn cmd_tap(device: Option<&str>, ref_id: u32) -> Result<()> {
     let tools = ToolExecutor::new(Config::from_env()?);
     let device = resolve_device(&tools, device).await?;
-    let path = cache_path()?;
-    let store = load_store(&path)?;
-    let refs = store_to_refs(&device, &store)
+    let path = refs::cache_path()?;
+    let store = refs::load_store(&path)?;
+    let refs = refs::store_to_refs(&device, &store)
         .ok_or_else(|| anyhow!("no cached refs for {device}; run `phonecut tree` first"))?;
     if refs.is_empty() {
         bail!("no cached refs for {device}; run `phonecut tree` first");
@@ -192,9 +211,9 @@ pub async fn cmd_tap(device: Option<&str>, ref_id: u32) -> Result<()> {
 pub async fn cmd_type(device: Option<&str>, ref_id: u32, text: &str, submit: bool) -> Result<()> {
     let tools = ToolExecutor::new(Config::from_env()?);
     let device = resolve_device(&tools, device).await?;
-    let path = cache_path()?;
-    let store = load_store(&path)?;
-    let refs = store_to_refs(&device, &store)
+    let path = refs::cache_path()?;
+    let store = refs::load_store(&path)?;
+    let refs = refs::store_to_refs(&device, &store)
         .ok_or_else(|| anyhow!("no cached refs for {device}; run `phonecut tree` first"))?;
     if refs.is_empty() {
         bail!("no cached refs for {device}; run `phonecut tree` first");
@@ -336,97 +355,6 @@ async fn resolve_device(tools: &ToolExecutor, explicit: Option<&str>) -> Result<
             bail!("multiple devices connected ({ids}); pass --device <id>")
         }
     }
-}
-
-#[derive(Debug, Serialize, Deserialize)]
-struct StoredRef {
-    ref_id: u32,
-    x1: i32,
-    y1: i32,
-    x2: i32,
-    y2: i32,
-}
-
-type RefStore = BTreeMap<String, Vec<StoredRef>>;
-
-fn cache_path() -> Result<PathBuf> {
-    if let Some(value) = std::env::var_os("PHONECUT_CACHE_PATH") {
-        let path = PathBuf::from(value);
-        if !path.as_os_str().is_empty() {
-            return Ok(path);
-        }
-    }
-    if let Some(value) = std::env::var_os("XDG_CACHE_HOME") {
-        let path = PathBuf::from(value);
-        if !path.as_os_str().is_empty() {
-            return Ok(path.join("phonecut").join("refs.json"));
-        }
-    }
-    if let Some(value) = std::env::var_os("HOME") {
-        let home = PathBuf::from(value);
-        if !home.as_os_str().is_empty() {
-            return Ok(home.join(".cache").join("phonecut").join("refs.json"));
-        }
-    }
-    bail!("cannot determine cache path; set PHONECUT_CACHE_PATH, XDG_CACHE_HOME, or HOME")
-}
-
-fn load_store(path: &Path) -> Result<RefStore> {
-    match fs::read_to_string(path) {
-        Ok(content) => serde_json::from_str(&content)
-            .with_context(|| format!("parsing ref cache {}", path.display())),
-        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(BTreeMap::new()),
-        Err(err) => Err(err).with_context(|| format!("reading ref cache {}", path.display())),
-    }
-}
-
-fn save_store(path: &Path, store: &RefStore) -> Result<()> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)
-            .with_context(|| format!("creating cache directory {}", parent.display()))?;
-    }
-    let file_name = path
-        .file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "refs.json".to_string());
-    let tmp = path.with_file_name(format!(".{file_name}.tmp.{}", process::id()));
-    let encoded = serde_json::to_string_pretty(store)?;
-    fs::write(&tmp, encoded).with_context(|| format!("writing cache {}", tmp.display()))?;
-    fs::rename(&tmp, path).with_context(|| format!("replacing cache {}", path.display()))
-}
-
-fn refs_to_store(_device: &str, refs: &[(u32, crate::driver::Rect)]) -> Vec<StoredRef> {
-    let mut entries: Vec<StoredRef> = refs
-        .iter()
-        .map(|(ref_id, rect)| StoredRef {
-            ref_id: *ref_id,
-            x1: rect.x1,
-            y1: rect.y1,
-            x2: rect.x2,
-            y2: rect.y2,
-        })
-        .collect();
-    entries.sort_by_key(|entry| entry.ref_id);
-    entries
-}
-
-fn store_to_refs(device: &str, store: &RefStore) -> Option<Vec<(u32, crate::driver::Rect)>> {
-    store.get(device).map(|entries| {
-        entries
-            .iter()
-            .map(|entry| {
-                (
-                    entry.ref_id,
-                    crate::driver::Rect {
-                        x1: entry.x1,
-                        y1: entry.y1,
-                        x2: entry.x2,
-                        y2: entry.y2,
-                    },
-                )
-            })
-            .collect()
-    })
 }
 
 fn home_dir() -> Result<PathBuf> {

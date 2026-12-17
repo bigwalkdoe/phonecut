@@ -2,6 +2,7 @@ pub mod commands;
 pub mod completions;
 pub mod config_cmd;
 pub mod output;
+pub mod refs;
 
 use anyhow::Result;
 use clap::{Parser, Subcommand};
@@ -37,6 +38,10 @@ enum Commands {
     Config {
         #[command(subcommand)]
         command: ConfigCmd,
+    },
+    Refs {
+        #[command(subcommand)]
+        command: RefsCmd,
     },
     Tree {
         #[arg(long)]
@@ -134,6 +139,15 @@ pub enum ConfigCmd {
     Validate,
 }
 
+#[derive(Debug, PartialEq, Subcommand)]
+pub enum RefsCmd {
+    List,
+    Clear {
+        #[arg(long)]
+        device: Option<String>,
+    },
+}
+
 pub async fn run() -> Result<()> {
     let Cli { device, command } = Cli::parse();
     match command {
@@ -145,6 +159,7 @@ pub async fn run() -> Result<()> {
         Commands::Swipe { direction } => commands::cmd_swipe(device.as_deref(), direction).await,
         Commands::Key { key } => commands::cmd_key(device.as_deref(), key).await,
         Commands::Config { command } => commands::cmd_config(command).await,
+        Commands::Refs { command } => commands::cmd_refs(command).await,
         Commands::Tree {
             include_non_interactive,
         } => commands::cmd_tree(device.as_deref(), include_non_interactive).await,
@@ -170,7 +185,7 @@ pub async fn run() -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{AppActionCmd, Cli, Commands, ConfigCmd, KeyName, Shell, SwipeDir};
+    use super::{AppActionCmd, Cli, Commands, ConfigCmd, KeyName, RefsCmd, Shell, SwipeDir};
     use clap::Parser;
     use std::path::PathBuf;
 
@@ -302,6 +317,28 @@ mod tests {
         assert_eq!(KeyName::Back.as_arg(), "back");
         assert_eq!(KeyName::Home.as_arg(), "home");
         assert_eq!(KeyName::Enter.as_arg(), "enter");
+    }
+
+    #[test]
+    fn cli_parses_refs_subcommands() {
+        assert_eq!(
+            Cli::try_parse_from(["phonecut", "refs", "list"])
+                .unwrap()
+                .command,
+            Commands::Refs {
+                command: RefsCmd::List
+            }
+        );
+        assert_eq!(
+            Cli::try_parse_from(["phonecut", "refs", "clear", "--device", "emulator-5554"])
+                .unwrap()
+                .command,
+            Commands::Refs {
+                command: RefsCmd::Clear {
+                    device: Some("emulator-5554".to_string())
+                }
+            }
+        );
     }
 
     #[test]
