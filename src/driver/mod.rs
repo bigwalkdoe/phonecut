@@ -54,6 +54,83 @@ pub struct RawUiNode {
     pub children: Vec<RawUiNode>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SwipeDirection {
+    Up,
+    Down,
+    Left,
+    Right,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DeviceKey {
+    Back,
+    Home,
+    Enter,
+}
+
+impl DeviceKey {
+    pub fn keycode(self) -> i32 {
+        match self {
+            DeviceKey::Back => 4,
+            DeviceKey::Home => 3,
+            DeviceKey::Enter => 66,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AppAction {
+    Launch,
+    Stop,
+    ClearData,
+    OpenDeeplink,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LogLevel {
+    Error,
+    Warn,
+    Info,
+}
+
+impl LogLevel {
+    pub fn rank(self) -> u8 {
+        match self {
+            LogLevel::Error => 3,
+            LogLevel::Warn => 2,
+            LogLevel::Info => 1,
+        }
+    }
+}
+
+// AFIT is intentional; the trait is not object-safe. Phase 4 dispatches
+// via an enum/generic rather than `dyn`.
+#[allow(async_fn_in_trait)]
+pub trait DeviceDriver {
+    async fn list_devices(&self) -> anyhow::Result<Vec<DeviceInfo>>;
+    async fn screen_size(&self, device_id: &str) -> anyhow::Result<(i32, i32)>;
+    async fn dump_ui_tree(&self, device_id: &str) -> anyhow::Result<(String, RawUiNode)>;
+    async fn tap(&self, device_id: &str, x: i32, y: i32, long_press: bool) -> anyhow::Result<()>;
+    async fn input_text(&self, device_id: &str, text: &str, submit: bool) -> anyhow::Result<()>;
+    async fn swipe(&self, device_id: &str, direction: SwipeDirection) -> anyhow::Result<()>;
+    async fn press_key(&self, device_id: &str, key: DeviceKey) -> anyhow::Result<()>;
+    async fn app_control(
+        &self,
+        device_id: &str,
+        action: AppAction,
+        target: &str,
+    ) -> anyhow::Result<String>;
+    async fn screenshot_png(&self, device_id: &str) -> anyhow::Result<Vec<u8>>;
+    async fn get_logs(
+        &self,
+        device_id: &str,
+        filter: Option<&str>,
+        level: LogLevel,
+        tail: usize,
+    ) -> anyhow::Result<String>;
+}
+
 #[cfg(test)]
 mod tests {
     use super::Rect;
@@ -108,5 +185,108 @@ mod tests {
             .is_valid(1080, 1920),
             "negative x1 still overlapping the screen is valid"
         );
+    }
+
+    use super::{
+        AppAction, DeviceKey, DeviceDriver, DeviceInfo, LogLevel, Platform, RawUiNode,
+        SwipeDirection,
+    };
+
+    #[test]
+    fn device_key_maps_to_android_keycodes() {
+        assert_eq!(DeviceKey::Back.keycode(), 4);
+        assert_eq!(DeviceKey::Home.keycode(), 3);
+        assert_eq!(DeviceKey::Enter.keycode(), 66);
+    }
+
+    #[test]
+    fn log_level_ranks_error_above_warn_above_info() {
+        assert!(LogLevel::Error.rank() > LogLevel::Warn.rank());
+        assert!(LogLevel::Warn.rank() > LogLevel::Info.rank());
+    }
+
+    #[test]
+    fn swipe_direction_and_app_action_are_distinct_enums() {
+        assert!(matches!(SwipeDirection::Up, SwipeDirection::Up));
+        assert!(matches!(AppAction::Launch, AppAction::Launch));
+    }
+
+    struct MockDriver;
+
+    impl DeviceDriver for MockDriver {
+        async fn list_devices(&self) -> anyhow::Result<Vec<DeviceInfo>> {
+            Ok(vec![DeviceInfo {
+                device_id: "emulator-5554".to_string(),
+                platform: Platform::Android,
+                name: "Mock Device".to_string(),
+                state: "device".to_string(),
+                os_version: "14".to_string(),
+            }])
+        }
+
+        async fn screen_size(&self, _device_id: &str) -> anyhow::Result<(i32, i32)> {
+            Ok((1080, 1920))
+        }
+
+        async fn dump_ui_tree(&self, _device_id: &str) -> anyhow::Result<(String, RawUiNode)> {
+            unimplemented!()
+        }
+
+        async fn tap(
+            &self,
+            _device_id: &str,
+            _x: i32,
+            _y: i32,
+            _long_press: bool,
+        ) -> anyhow::Result<()> {
+            unimplemented!()
+        }
+
+        async fn input_text(
+            &self,
+            _device_id: &str,
+            _text: &str,
+            _submit: bool,
+        ) -> anyhow::Result<()> {
+            unimplemented!()
+        }
+
+        async fn swipe(&self, _device_id: &str, _direction: SwipeDirection) -> anyhow::Result<()> {
+            unimplemented!()
+        }
+
+        async fn press_key(&self, _device_id: &str, _key: DeviceKey) -> anyhow::Result<()> {
+            unimplemented!()
+        }
+
+        async fn app_control(
+            &self,
+            _device_id: &str,
+            _action: AppAction,
+            _target: &str,
+        ) -> anyhow::Result<String> {
+            unimplemented!()
+        }
+
+        async fn screenshot_png(&self, _device_id: &str) -> anyhow::Result<Vec<u8>> {
+            unimplemented!()
+        }
+
+        async fn get_logs(
+            &self,
+            _device_id: &str,
+            _filter: Option<&str>,
+            _level: LogLevel,
+            _tail: usize,
+        ) -> anyhow::Result<String> {
+            unimplemented!()
+        }
+    }
+
+    fn assert_device_driver<T: DeviceDriver>() {}
+
+    #[test]
+    fn mock_driver_satisfies_device_driver_trait() {
+        assert_device_driver::<MockDriver>();
     }
 }
