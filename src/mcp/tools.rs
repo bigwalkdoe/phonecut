@@ -109,6 +109,10 @@ impl Tools {
         &self.ref_cache
     }
 
+    pub fn load_refs(&self, device_id: &str, refs: &[(u32, crate::driver::Rect)]) {
+        self.ref_cache.insert(device_id, refs);
+    }
+
     pub fn list_tools() -> Value {
         json!({ "tools": tool_definitions() })
     }
