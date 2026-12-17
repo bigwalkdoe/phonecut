@@ -81,11 +81,7 @@ esac
             use std::os::unix::fs::PermissionsExt;
             std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
         }
-        Self {
-            dir,
-            script,
-            log,
-        }
+        Self { dir, script, log }
     }
 
     fn logged(&self) -> String {
@@ -110,7 +106,10 @@ async fn driver_prune_refcache_annotate_and_tap_pipeline_works() {
 
     let (foreground, root) = driver.dump_ui_tree("emulator-5554").await.unwrap();
     assert_eq!(foreground, "com.example.app/.MainActivity");
-    assert_eq!(driver.screen_size("emulator-5554").await.unwrap(), (400, 300));
+    assert_eq!(
+        driver.screen_size("emulator-5554").await.unwrap(),
+        (400, 300)
+    );
 
     let pruned = prune_tree(root, 400, 300);
     assert_eq!(pruned.root.class_name, "ViewGroup");
@@ -120,18 +119,24 @@ async fn driver_prune_refcache_annotate_and_tap_pipeline_works() {
     assert_eq!(
         pruned.refs,
         vec![
-            (1, Rect {
-                x1: 100,
-                y1: 100,
-                x2: 300,
-                y2: 200,
-            }),
-            (2, Rect {
-                x1: 100,
-                y1: 220,
-                x2: 300,
-                y2: 280,
-            }),
+            (
+                1,
+                Rect {
+                    x1: 100,
+                    y1: 100,
+                    x2: 300,
+                    y2: 200,
+                }
+            ),
+            (
+                2,
+                Rect {
+                    x1: 100,
+                    y1: 220,
+                    x2: 300,
+                    y2: 280,
+                }
+            ),
         ]
     );
     assert!(pruned.markdown.contains("[1]"));
@@ -144,32 +149,26 @@ async fn driver_prune_refcache_annotate_and_tap_pipeline_works() {
     let rect = cache
         .get("emulator-5554", 2)
         .expect("ref 2 should be cached");
-    assert_eq!(rect, Rect {
-        x1: 100,
-        y1: 220,
-        x2: 300,
-        y2: 280,
-    });
+    assert_eq!(
+        rect,
+        Rect {
+            x1: 100,
+            y1: 220,
+            x2: 300,
+            y2: 280,
+        }
+    );
     assert_eq!(rect.center(), (200, 250));
 
     let png = driver.screenshot_png("emulator-5554").await.unwrap();
     assert_eq!(png, screenshot);
 
-    let annotated =
-        annotate(&png, &pruned.refs, (400, 300), 200, true).unwrap();
-    let image = image::load_from_memory(&annotated)
-        .unwrap()
-        .to_rgba8();
+    let annotated = annotate(&png, &pruned.refs, (400, 300), 200, true).unwrap();
+    let image = image::load_from_memory(&annotated).unwrap().to_rgba8();
     assert_eq!(image.dimensions(), (200, 150));
     let bg = image::Rgba([10, 20, 30, 255]);
-    assert!(
-        image.get_pixel(50, 75) != &bg,
-        "ref 1 box should be drawn"
-    );
-    assert!(
-        image.get_pixel(50, 125) != &bg,
-        "ref 2 box should be drawn"
-    );
+    assert!(image.get_pixel(50, 75) != &bg, "ref 1 box should be drawn");
+    assert!(image.get_pixel(50, 125) != &bg, "ref 2 box should be drawn");
     assert_eq!(
         image.get_pixel(180, 60),
         &bg,

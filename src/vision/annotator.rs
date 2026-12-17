@@ -37,7 +37,9 @@ pub fn annotate(
 ) -> Result<Vec<u8>> {
     let (screen_w, screen_h) = screen_size;
     if screen_w <= 0 || screen_h <= 0 {
-        return Err(anyhow!("screen_size must be positive, got {screen_w}x{screen_h}"));
+        return Err(anyhow!(
+            "screen_size must be positive, got {screen_w}x{screen_h}"
+        ));
     }
     if max_dimension == 0 {
         return Err(anyhow!("max_dimension must be greater than 0"));
@@ -78,8 +80,7 @@ pub fn annotate(
             draw_hollow_rect_mut(&mut resized, image_rect, color);
 
             let label = format!("[{id}]");
-            let (text_w, text_h) =
-                text_size(PxScale::from(FONT_SIZE), &font, &label);
+            let (text_w, text_h) = text_size(PxScale::from(FONT_SIZE), &font, &label);
             let text_w = text_w as i32;
             let text_h = text_h as i32;
             let lx = (x1 + LABEL_PADDING)
@@ -137,20 +138,21 @@ mod tests {
     }
 
     fn decode(png: &[u8]) -> RgbaImage {
-        image::load_from_memory(png)
-            .unwrap()
-            .to_rgba8()
+        image::load_from_memory(png).unwrap().to_rgba8()
     }
 
     #[test]
     fn annotate_downscales_and_draws_boxes_and_labels() {
         let png = solid_png(400, 300, BG);
-        let refs = [(1, Rect {
-            x1: 100,
-            y1: 100,
-            x2: 200,
-            y2: 200,
-        })];
+        let refs = [(
+            1,
+            Rect {
+                x1: 100,
+                y1: 100,
+                x2: 200,
+                y2: 200,
+            },
+        )];
 
         let out = annotate(&png, &refs, (400, 300), 200, true).unwrap();
         let image = decode(&out);
@@ -175,12 +177,15 @@ mod tests {
     #[test]
     fn annotate_without_refs_only_downscales() {
         let png = solid_png(400, 300, BG);
-        let refs = [(1, Rect {
-            x1: 100,
-            y1: 100,
-            x2: 200,
-            y2: 200,
-        })];
+        let refs = [(
+            1,
+            Rect {
+                x1: 100,
+                y1: 100,
+                x2: 200,
+                y2: 200,
+            },
+        )];
 
         let out = annotate(&png, &refs, (400, 300), 200, false).unwrap();
         let image = decode(&out);
@@ -201,12 +206,15 @@ mod tests {
     #[test]
     fn annotate_clips_out_of_bounds_rect() {
         let png = solid_png(400, 300, BG);
-        let refs = [(7, Rect {
-            x1: 350,
-            y1: 250,
-            x2: 500,
-            y2: 400,
-        })];
+        let refs = [(
+            7,
+            Rect {
+                x1: 350,
+                y1: 250,
+                x2: 500,
+                y2: 400,
+            },
+        )];
 
         let out = annotate(&png, &refs, (400, 300), 200, true).unwrap();
         let image = decode(&out);
@@ -222,12 +230,15 @@ mod tests {
 
         let fully_outside = annotate(
             &png,
-            &[(8, Rect {
-                x1: 1000,
-                y1: 1000,
-                x2: 1100,
-                y2: 1100,
-            })],
+            &[(
+                8,
+                Rect {
+                    x1: 1000,
+                    y1: 1000,
+                    x2: 1100,
+                    y2: 1100,
+                },
+            )],
             (400, 300),
             200,
             true,
@@ -242,12 +253,15 @@ mod tests {
         let png = solid_png(400, 300, BG);
         let out = annotate(
             &png,
-            &[(1, Rect {
-                x1: 10,
-                y1: 10,
-                x2: 50,
-                y2: 50,
-            })],
+            &[(
+                1,
+                Rect {
+                    x1: 10,
+                    y1: 10,
+                    x2: 50,
+                    y2: 50,
+                },
+            )],
             (400, 300),
             1024,
             true,

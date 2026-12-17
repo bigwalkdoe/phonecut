@@ -66,11 +66,7 @@ fn contains_clickable(node: &RawUiNode) -> bool {
     node.clickable || node.children.iter().any(contains_clickable)
 }
 
-fn push_own_label(
-    node: &mut RawUiNode,
-    texts: &mut Vec<String>,
-    descs: &mut Vec<String>,
-) {
+fn push_own_label(node: &mut RawUiNode, texts: &mut Vec<String>, descs: &mut Vec<String>) {
     if let Some(text) = node.text.take() {
         if !text.trim().is_empty() {
             texts.push(text);
@@ -83,11 +79,7 @@ fn push_own_label(
     }
 }
 
-fn collect_all_labels(
-    node: &mut RawUiNode,
-    texts: &mut Vec<String>,
-    descs: &mut Vec<String>,
-) {
+fn collect_all_labels(node: &mut RawUiNode, texts: &mut Vec<String>, descs: &mut Vec<String>) {
     push_own_label(node, texts, descs);
     for child in &mut node.children {
         collect_all_labels(child, texts, descs);
@@ -98,11 +90,7 @@ fn collect_all_labels(
 /// still contain clickable descendants, collecting everything into `texts`
 /// and `descs`. Clickable subtrees are left untouched (they hoist their own
 /// labels).
-fn collect_into(
-    children: &mut Vec<RawUiNode>,
-    texts: &mut Vec<String>,
-    descs: &mut Vec<String>,
-) {
+fn collect_into(children: &mut Vec<RawUiNode>, texts: &mut Vec<String>, descs: &mut Vec<String>) {
     let mut kept = Vec::with_capacity(children.len());
     for mut child in children.drain(..) {
         if child.clickable {
@@ -313,7 +301,11 @@ fn serialize_node(
         out.push_str(" focused");
     }
     if let Some(checked) = node.checked {
-        out.push_str(if checked { " checked=true" } else { " checked=false" });
+        out.push_str(if checked {
+            " checked=true"
+        } else {
+            " checked=false"
+        });
     }
     out.push('\n');
     for child in &node.children {
@@ -367,10 +359,7 @@ pub fn prune_tree_opts(
         let root = stage2_hoist(root);
         let roots = stage3_flatten(root);
         if roots.len() == 1 {
-            roots
-                .into_iter()
-                .next()
-                .expect("checked length")
+            roots.into_iter().next().expect("checked length")
         } else if roots.is_empty() {
             return PrunedTree {
                 root: empty_root(),
@@ -481,7 +470,10 @@ mod tests {
         };
         let pruned = super::prune_tree(root, 1080, 1920);
         assert_eq!(pruned.root.children.len(), 1);
-        assert_eq!(pruned.root.children[0].class_name, "android.widget.TextView");
+        assert_eq!(
+            pruned.root.children[0].class_name,
+            "android.widget.TextView"
+        );
     }
 
     #[test]
@@ -916,7 +908,10 @@ mod tests {
         let pruned = super::prune_tree(root, 1080, 1920);
         assert_eq!(pruned.root.class_name, "android.widget.ConstraintLayout");
         assert_eq!(pruned.root.children.len(), 2);
-        assert_eq!(pruned.root.children[0].class_name, "android.widget.TextView");
+        assert_eq!(
+            pruned.root.children[0].class_name,
+            "android.widget.TextView"
+        );
         assert_eq!(pruned.root.children[1].class_name, "android.widget.Button");
     }
 
@@ -993,14 +988,23 @@ mod tests {
         );
         let pruned = super::prune_tree(root, 1080, 1920);
         assert_eq!(pruned.root.children.len(), 3);
-        assert_eq!(pruned.root.children[0].class_name, "android.widget.LinearLayout");
+        assert_eq!(
+            pruned.root.children[0].class_name,
+            "android.widget.LinearLayout"
+        );
         assert_eq!(pruned.root.children[0].text.as_deref(), Some("Header"));
-        assert_eq!(pruned.root.children[1].class_name, "android.widget.FrameLayout");
+        assert_eq!(
+            pruned.root.children[1].class_name,
+            "android.widget.FrameLayout"
+        );
         assert_eq!(
             pruned.root.children[1].content_desc.as_deref(),
             Some("Desc")
         );
-        assert_eq!(pruned.root.children[2].class_name, "android.widget.RelativeLayout");
+        assert_eq!(
+            pruned.root.children[2].class_name,
+            "android.widget.RelativeLayout"
+        );
         assert_eq!(
             pruned.root.children[2].resource_id.as_deref(),
             Some("com.example:id/header")
@@ -1057,7 +1061,10 @@ mod tests {
         );
         let pruned = super::prune_tree(root, 1080, 1920);
         assert_eq!(pruned.root.children.len(), 1);
-        assert_eq!(pruned.root.children[0].class_name, "android.widget.FrameLayout");
+        assert_eq!(
+            pruned.root.children[0].class_name,
+            "android.widget.FrameLayout"
+        );
         assert!(pruned.root.children[0].clickable);
         assert_eq!(pruned.root.children[0].text.as_deref(), Some("Card"));
         assert_eq!(pruned.root.children[0].children.len(), 1);

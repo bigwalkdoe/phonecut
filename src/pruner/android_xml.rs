@@ -70,7 +70,7 @@ pub fn parse_android_xml(xml: &str) -> anyhow::Result<RawUiNode> {
 }
 
 fn attach_node(
-    stack: &mut Vec<RawUiNode>,
+    stack: &mut [RawUiNode],
     root: &mut Option<RawUiNode>,
     node: RawUiNode,
 ) -> anyhow::Result<()> {
@@ -105,10 +105,7 @@ fn node_from_start(start: &BytesStart<'_>) -> anyhow::Result<RawUiNode> {
         let value = attribute
             .normalized_value(XmlVersion::Implicit1_0)
             .map_err(|err| {
-                anyhow::anyhow!(
-                    "invalid attribute {}: {err}",
-                    String::from_utf8_lossy(key)
-                )
+                anyhow::anyhow!("invalid attribute {}: {err}", String::from_utf8_lossy(key))
             })?
             .into_owned();
 
@@ -127,8 +124,8 @@ fn node_from_start(start: &BytesStart<'_>) -> anyhow::Result<RawUiNode> {
         }
     }
 
-    let bounds = bounds
-        .ok_or_else(|| anyhow::anyhow!("<node> missing required bounds attribute"))?;
+    let bounds =
+        bounds.ok_or_else(|| anyhow::anyhow!("<node> missing required bounds attribute"))?;
     let class_name = class_name.unwrap_or_else(|| "android.view.View".to_string());
 
     Ok(RawUiNode {
@@ -231,12 +228,15 @@ mod tests {
         assert!(root.enabled);
         assert!(!root.focused);
         assert_eq!(root.checked, Some(false));
-        assert_eq!(root.bounds, Rect {
-            x1: 0,
-            y1: 0,
-            x2: 1080,
-            y2: 1920,
-        });
+        assert_eq!(
+            root.bounds,
+            Rect {
+                x1: 0,
+                y1: 0,
+                x2: 1080,
+                y2: 1920,
+            }
+        );
         assert_eq!(root.children.len(), 1);
 
         let child = &root.children[0];

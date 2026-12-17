@@ -110,11 +110,7 @@ impl LogLevel {
 }
 
 /// Compute percentage-based swipe coordinates: 20% → 80% along the axis.
-pub fn sweep_coords(
-    direction: SwipeDirection,
-    width: i32,
-    height: i32,
-) -> (i32, i32, i32, i32) {
+pub fn sweep_coords(direction: SwipeDirection, width: i32, height: i32) -> (i32, i32, i32, i32) {
     let x1 = width * 20 / 100;
     let x2 = width * 80 / 100;
     let y1 = height * 20 / 100;
@@ -313,10 +309,10 @@ pub(crate) fn write_executable_script(
     let status = child.wait()?;
     write_result?;
     if !status.success() {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::Other,
-            format!("failed to write executable {}", path.display()),
-        ));
+        return Err(std::io::Error::other(format!(
+            "failed to write executable {}",
+            path.display()
+        )));
     }
     Ok(())
 }
@@ -378,7 +374,7 @@ mod tests {
     }
 
     use super::{
-        AppAction, DeviceKey, DeviceDriver, DeviceInfo, LogLevel, Platform, RawUiNode,
+        AppAction, DeviceDriver, DeviceInfo, DeviceKey, LogLevel, Platform, RawUiNode,
         SwipeDirection,
     };
 
@@ -482,8 +478,8 @@ mod tests {
 
     #[test]
     fn concrete_drivers_implement_dyn_device_driver() {
-        use std::sync::Arc;
         use super::DynDeviceDriver;
+        use std::sync::Arc;
         let _a: Arc<dyn DynDeviceDriver> = Arc::new(super::android::AndroidDriver::new());
         let _i: Arc<dyn DynDeviceDriver> = Arc::new(super::ios::IosDriver::new());
     }

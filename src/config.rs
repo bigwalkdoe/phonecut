@@ -110,9 +110,8 @@ fn resolve_config_path(
             return Some(PathBuf::from(value));
         }
     }
-    find_project_config(cwd).or_else(|| {
-        config_dir.map(|dir| dir.join("phonecut").join("config.json"))
-    })
+    find_project_config(cwd)
+        .or_else(|| config_dir.map(|dir| dir.join("phonecut").join("config.json")))
 }
 
 fn apply_env_overrides(
@@ -175,9 +174,13 @@ mod tests {
             ..Config::default()
         };
         assert!(!c.is_allowed(AppAction::Launch, "com.evil.app").unwrap());
-        assert!(!c.is_allowed(AppAction::Launch, "com.example.ads-sdk").unwrap());
+        assert!(!c
+            .is_allowed(AppAction::Launch, "com.example.ads-sdk")
+            .unwrap());
         assert!(c.is_allowed(AppAction::Launch, "com.other.app").unwrap());
-        let err = c.check_target(AppAction::Launch, "com.evil.app").unwrap_err();
+        let err = c
+            .check_target(AppAction::Launch, "com.evil.app")
+            .unwrap_err();
         assert!(format!("{err}").contains("blocked by deny_packages"));
     }
 
@@ -190,7 +193,9 @@ mod tests {
         assert!(c.is_allowed(AppAction::Launch, "com.example.app").unwrap());
         assert!(!c.is_allowed(AppAction::Stop, "com.other.app").unwrap());
         assert!(!c.is_allowed(AppAction::ClearData, "com.other.app").unwrap());
-        let err = c.check_target(AppAction::Launch, "com.other.app").unwrap_err();
+        let err = c
+            .check_target(AppAction::Launch, "com.other.app")
+            .unwrap_err();
         assert!(format!("{err}").contains("not in allow_packages"));
     }
 
@@ -202,7 +207,9 @@ mod tests {
             ..Config::default()
         };
         assert!(!c.is_allowed(AppAction::Launch, "com.example.evil").unwrap());
-        let err = c.check_target(AppAction::Launch, "com.example.evil").unwrap_err();
+        let err = c
+            .check_target(AppAction::Launch, "com.example.evil")
+            .unwrap_err();
         assert!(format!("{err}").contains("blocked by deny_packages"));
     }
 
@@ -212,7 +219,9 @@ mod tests {
             allow_packages: vec!["com.example.*".into()],
             ..Config::default()
         };
-        assert!(!c.is_allowed(AppAction::OpenDeeplink, "https://good.example/page").unwrap());
+        assert!(!c
+            .is_allowed(AppAction::OpenDeeplink, "https://good.example/page")
+            .unwrap());
         let err = c.check_package("https://good.example/page").unwrap_err();
         assert!(format!("{err}").contains("not in allow_packages"));
     }
@@ -223,7 +232,9 @@ mod tests {
             deny_packages: vec!["https://evil.example/*".into()],
             ..Config::default()
         };
-        assert!(!c.is_allowed(AppAction::OpenDeeplink, "https://evil.example/x").unwrap());
+        assert!(!c
+            .is_allowed(AppAction::OpenDeeplink, "https://evil.example/x")
+            .unwrap());
     }
 
     #[test]
@@ -260,11 +271,9 @@ mod tests {
         let user_config = root.path().join("home/.config");
 
         assert_eq!(
-            resolve_config_path(
-                &project,
-                Some(user_config.as_path()),
-                &|key| (key == "PHONECUT_CONFIG").then_some("/custom.json".to_string())
-            ),
+            resolve_config_path(&project, Some(user_config.as_path()), &|key| (key
+                == "PHONECUT_CONFIG")
+                .then_some("/custom.json".to_string())),
             Some(PathBuf::from("/custom.json"))
         );
         assert_eq!(
@@ -297,8 +306,8 @@ mod tests {
         )
         .unwrap();
 
-        let config = Config::load_from(&nested, Some(user_config.parent().unwrap()), |_| None)
-            .unwrap();
+        let config =
+            Config::load_from(&nested, Some(user_config.parent().unwrap()), |_| None).unwrap();
         assert_eq!(config.settle_ms, 111);
         assert_eq!(config.deny_packages, vec!["com.project.*".to_string()]);
         assert!(config.allow_packages.is_empty());
@@ -317,8 +326,8 @@ mod tests {
         )
         .unwrap();
 
-        let config = Config::load_from(&empty, Some(user_config.parent().unwrap()), |_| None)
-            .unwrap();
+        let config =
+            Config::load_from(&empty, Some(user_config.parent().unwrap()), |_| None).unwrap();
         assert_eq!(config.settle_ms, 222);
         assert_eq!(config.allow_packages, vec!["com.user.*".to_string()]);
     }
@@ -343,7 +352,10 @@ mod tests {
         .unwrap();
 
         assert_eq!(config.settle_ms, 250);
-        assert_eq!(config.allow_packages, vec!["a".to_string(), "b".to_string()]);
+        assert_eq!(
+            config.allow_packages,
+            vec!["a".to_string(), "b".to_string()]
+        );
         assert!(config.deny_packages.is_empty());
     }
 
@@ -356,11 +368,9 @@ mod tests {
         let custom = root.path().join("custom.json");
         std::fs::write(&custom, r#"{"settle_ms":333}"#).unwrap();
 
-        let config = Config::load_from(
-            &project,
-            None,
-            &|key: &str| (key == "PHONECUT_CONFIG").then(|| custom.display().to_string()),
-        )
+        let config = Config::load_from(&project, None, |key: &str| {
+            (key == "PHONECUT_CONFIG").then(|| custom.display().to_string())
+        })
         .unwrap();
         assert_eq!(config.settle_ms, 333);
     }

@@ -7,9 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use crate::config::Config;
-use crate::driver::{
-    AppAction, DeviceKey, DynDeviceDriver, LogLevel, SwipeDirection,
-};
+use crate::driver::{AppAction, DeviceKey, DynDeviceDriver, LogLevel, SwipeDirection};
 use crate::pruner::prune_tree_opts;
 use crate::state::ref_cache::RefCache;
 use crate::vision;
@@ -267,15 +265,12 @@ impl Tools {
     async fn handle_input_text(&self, args: Value) -> Result<ToolResult> {
         let args: InputTextArgs = parse_args(args)?;
         if let Some(ref_id) = args.ref_id {
-            let rect = self
-                .ref_cache
-                .get(&args.device_id, ref_id)
-                .ok_or_else(|| {
-                    anyhow::anyhow!(
-                        "unknown ref_id {ref_id} for device {}; call mobile_get_ui_tree first",
-                        args.device_id
-                    )
-                })?;
+            let rect = self.ref_cache.get(&args.device_id, ref_id).ok_or_else(|| {
+                anyhow::anyhow!(
+                    "unknown ref_id {ref_id} for device {}; call mobile_get_ui_tree first",
+                    args.device_id
+                )
+            })?;
             let (x, y) = rect.center();
             let driver = self.driver_for(&args.device_id);
             driver.tap(&args.device_id, x, y, false).await?;
@@ -333,7 +328,8 @@ fn tool_definitions() -> Vec<ToolDefinition> {
         },
         ToolDefinition {
             name: "mobile_screenshot",
-            description: "Capture a device screenshot as PNG, optionally annotated with ref labels.",
+            description:
+                "Capture a device screenshot as PNG, optionally annotated with ref labels.",
             input_schema: schema_for::<ScreenshotArgs>(),
         },
         ToolDefinition {
@@ -598,7 +594,12 @@ pub(crate) mod test_support {
             focused: false,
             checked: None,
             visible: true,
-            bounds: Rect { x1: 0, y1: 0, x2: 400, y2: 300 },
+            bounds: Rect {
+                x1: 0,
+                y1: 0,
+                x2: 400,
+                y2: 300,
+            },
             children: vec![crate::driver::RawUiNode {
                 class_name: "android.widget.Button".to_string(),
                 resource_id: None,
@@ -609,7 +610,12 @@ pub(crate) mod test_support {
                 focused: false,
                 checked: None,
                 visible: true,
-                bounds: Rect { x1: 100, y1: 100, x2: 300, y2: 200 },
+                bounds: Rect {
+                    x1: 100,
+                    y1: 100,
+                    x2: 300,
+                    y2: 200,
+                },
                 children: vec![],
             }],
         }
@@ -709,11 +715,7 @@ pub(crate) mod test_support {
             Ok(())
         }
 
-        async fn swipe(
-            &self,
-            device_id: &str,
-            direction: SwipeDirection,
-        ) -> anyhow::Result<()> {
+        async fn swipe(&self, device_id: &str, direction: SwipeDirection) -> anyhow::Result<()> {
             self.record(format!("swipe:{device_id}:{direction:?}"));
             Ok(())
         }
@@ -871,15 +873,32 @@ mod tests {
             .unwrap();
         assert!(!result.is_error, "{}", result.content[0].text());
         let text = result.content[0].text();
-        assert!(text.starts_with("Foreground: com.example.app/.MainActivity\n"), "{text}");
+        assert!(
+            text.starts_with("Foreground: com.example.app/.MainActivity\n"),
+            "{text}"
+        );
         assert!(text.contains("- [1] android.widget.Button"), "{text}");
         assert_eq!(
             tools.ref_cache().refs("emulator-5554"),
-            vec![(1, Rect { x1: 100, y1: 100, x2: 300, y2: 200 })]
+            vec![(
+                1,
+                Rect {
+                    x1: 100,
+                    y1: 100,
+                    x2: 300,
+                    y2: 200
+                }
+            )]
         );
         let calls = android.calls();
-        assert!(calls.iter().any(|c| c == "dump_ui_tree:emulator-5554"), "{calls:?}");
-        assert!(calls.iter().any(|c| c == "screen_size:emulator-5554"), "{calls:?}");
+        assert!(
+            calls.iter().any(|c| c == "dump_ui_tree:emulator-5554"),
+            "{calls:?}"
+        );
+        assert!(
+            calls.iter().any(|c| c == "screen_size:emulator-5554"),
+            "{calls:?}"
+        );
 
         let result_default = tools
             .call("mobile_get_ui_tree", json!({"device_id": "emulator-5554"}))
@@ -910,7 +929,15 @@ mod tests {
         let (tools, _, _) = tools_with(android, ios);
         tools.ref_cache().insert(
             "emulator-5554",
-            &[(1, Rect { x1: 100, y1: 100, x2: 300, y2: 200 })],
+            &[(
+                1,
+                Rect {
+                    x1: 100,
+                    y1: 100,
+                    x2: 300,
+                    y2: 200,
+                },
+            )],
         );
         let result = tools
             .call(
@@ -923,7 +950,9 @@ mod tests {
         match &result.content[0] {
             ToolContent::Image { data, mime_type } => {
                 assert_eq!(mime_type, "image/png");
-                let bytes = base64::engine::general_purpose::STANDARD.decode(data).unwrap();
+                let bytes = base64::engine::general_purpose::STANDARD
+                    .decode(data)
+                    .unwrap();
                 let img = image::load_from_memory(&bytes).unwrap();
                 assert_eq!(img.width(), 200);
                 assert_eq!(img.height(), 150);
@@ -939,7 +968,11 @@ mod tests {
             .await
             .unwrap();
         assert!(bad.is_error);
-        assert!(bad.content[0].text().contains("max_dimension"), "{}", bad.content[0].text());
+        assert!(
+            bad.content[0].text().contains("max_dimension"),
+            "{}",
+            bad.content[0].text()
+        );
     }
 
     #[tokio::test]
@@ -966,7 +999,9 @@ mod tests {
         assert_eq!(result.content[0].text(), "W/foo: warn");
         let calls = android.calls();
         assert!(
-            calls.iter().any(|c| c == "get_logs:emulator-5554:Some(\"com.example.app\"):Warn:7"),
+            calls
+                .iter()
+                .any(|c| c == "get_logs:emulator-5554:Some(\"com.example.app\"):Warn:7"),
             "{calls:?}"
         );
     }
@@ -991,18 +1026,21 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(r1.content[0].text(), "ios logs");
-        assert!(ios.calls().iter().any(|c| c.starts_with("get_logs:AAAAAAA0")));
+        assert!(ios
+            .calls()
+            .iter()
+            .any(|c| c.starts_with("get_logs:AAAAAAA0")));
         assert!(android.calls().is_empty());
 
         let r2 = tools
-            .call(
-                "mobile_get_logs",
-                json!({"device_id": "emulator-5554"}),
-            )
+            .call("mobile_get_logs", json!({"device_id": "emulator-5554"}))
             .await
             .unwrap();
         assert_eq!(r2.content[0].text(), "android logs");
-        assert!(android.calls().iter().any(|c| c.starts_with("get_logs:emulator-5554")));
+        assert!(android
+            .calls()
+            .iter()
+            .any(|c| c.starts_with("get_logs:emulator-5554")));
     }
 
     #[test]
@@ -1038,7 +1076,9 @@ mod tests {
             .unwrap();
         assert!(denied.is_error);
         assert!(
-            denied.content[0].text().contains("blocked by deny_packages"),
+            denied.content[0]
+                .text()
+                .contains("blocked by deny_packages"),
             "{}",
             denied.content[0].text()
         );
@@ -1053,8 +1093,7 @@ mod tests {
             .unwrap();
         assert!(not_allowed.is_error);
         assert!(
-            not_allowed
-                .content[0]
+            not_allowed.content[0]
                 .text()
                 .contains("not in allow_packages"),
             "{}",
@@ -1090,10 +1129,7 @@ mod tests {
             deeplink.content[0].text()
         );
         assert!(
-            !android
-                .calls()
-                .iter()
-                .any(|c| c.contains("OpenDeeplink")),
+            !android.calls().iter().any(|c| c.contains("OpenDeeplink")),
             "{:?}",
             android.calls()
         );
@@ -1127,12 +1163,15 @@ mod tests {
         let tools = Tools::with_drivers(config, android.clone(), ios);
         tools.ref_cache().insert(
             "emulator-5554",
-            &[(1, Rect {
-                x1: 100,
-                y1: 100,
-                x2: 300,
-                y2: 200,
-            })],
+            &[(
+                1,
+                Rect {
+                    x1: 100,
+                    y1: 100,
+                    x2: 300,
+                    y2: 200,
+                },
+            )],
         );
 
         let by_ref = tools
@@ -1197,8 +1236,7 @@ mod tests {
             .unwrap();
         assert!(x_only.is_error);
         assert!(
-            x_only
-                .content[0]
+            x_only.content[0]
                 .text()
                 .contains("provide ref_id or both x and y"),
             "{}",
@@ -1212,8 +1250,7 @@ mod tests {
             .unwrap();
         assert!(neither.is_error);
         assert!(
-            neither
-                .content[0]
+            neither.content[0]
                 .text()
                 .contains("provide ref_id or both x and y"),
             "{}",
@@ -1233,12 +1270,15 @@ mod tests {
         let tools = Tools::with_drivers(config, android.clone(), ios);
         tools.ref_cache().insert(
             "emulator-5554",
-            &[(1, Rect {
-                x1: 100,
-                y1: 100,
-                x2: 300,
-                y2: 200,
-            })],
+            &[(
+                1,
+                Rect {
+                    x1: 100,
+                    y1: 100,
+                    x2: 300,
+                    y2: 200,
+                },
+            )],
         );
 
         let start = std::time::Instant::now();
@@ -1404,7 +1444,10 @@ mod tests {
 
         let start = std::time::Instant::now();
         let r = tools
-            .call("mobile_tap", json!({"device_id":"emulator-5554","x":1,"y":2}))
+            .call(
+                "mobile_tap",
+                json!({"device_id":"emulator-5554","x":1,"y":2}),
+            )
             .await
             .unwrap();
         assert!(!r.is_error, "{}", r.content[0].text());
@@ -1444,6 +1487,10 @@ mod tests {
 
         let bad = tools.call("mobile_get_ui_tree", json!({})).await.unwrap();
         assert!(bad.is_error);
-        assert!(bad.content[0].text().contains("invalid arguments"), "{}", bad.content[0].text());
+        assert!(
+            bad.content[0].text().contains("invalid arguments"),
+            "{}",
+            bad.content[0].text()
+        );
     }
 }
