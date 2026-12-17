@@ -14,7 +14,7 @@ use std::process;
 use tracing_subscriber::EnvFilter;
 
 #[derive(Debug, Parser)]
-#[command(name = "phonecut")]
+#[command(name = "phonecut", version = env!("CARGO_PKG_VERSION"))]
 struct Cli {
     /// Device/simulator id; auto-selects when exactly one is connected.
     #[arg(long, global = true, value_name = "ID")]

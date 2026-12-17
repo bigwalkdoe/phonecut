@@ -40,6 +40,22 @@ fn help_lists_serve_install_and_doctor() {
 }
 
 #[test]
+fn version_prints_crate_version() {
+    let out = bin().arg("--version").output().unwrap();
+    assert!(
+        out.status.success(),
+        "status: {:?}\nstderr: {}",
+        out.status,
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        stdout.contains(env!("CARGO_PKG_VERSION")),
+        "stdout: {stdout}"
+    );
+}
+
+#[test]
 fn install_writes_all_configs_and_is_idempotent() {
     let home = tempfile::tempdir().unwrap();
     let out = bin()
