@@ -88,11 +88,7 @@ impl McpServer {
             None => json!({}),
             Some(v) if v.is_object() => v.clone(),
             Some(_) => {
-                return error_response(
-                    id,
-                    -32602,
-                    "Invalid params: arguments must be an object",
-                );
+                return error_response(id, -32602, "Invalid params: arguments must be an object");
             }
         };
 
@@ -183,11 +179,7 @@ mod tests {
             devices: vec![device(Platform::Android, "emulator-5554")],
             ..Default::default()
         });
-        Tools::with_drivers(
-            Config::default(),
-            android,
-            Arc::new(MockDriver::default()),
-        )
+        Tools::with_drivers(Config::default(), android, Arc::new(MockDriver::default()))
     }
 
     #[tokio::test]
@@ -304,7 +296,10 @@ mod tests {
     async fn invalid_request_forms_return_minus_32600() {
         let server = McpServer::new(test_tools());
 
-        let batch = server.handle_message(json!([1,2])).await.expect("response");
+        let batch = server
+            .handle_message(json!([1, 2]))
+            .await
+            .expect("response");
         assert_eq!(batch["error"]["code"], -32600);
         assert!(batch["id"].is_null());
 
@@ -335,7 +330,10 @@ mod tests {
             }))
             .await
             .expect("response");
-        assert!(resp.get("error").is_none(), "should be tool result, not jsonrpc error: {resp}");
+        assert!(
+            resp.get("error").is_none(),
+            "should be tool result, not jsonrpc error: {resp}"
+        );
         assert_eq!(resp["result"]["isError"], true);
         let text = resp["result"]["content"][0]["text"].as_str().unwrap();
         assert!(text.contains("provide ref_id or both x and y"), "{text}");
@@ -358,7 +356,10 @@ mod tests {
         let text = resp["result"]["content"][0]["text"].as_str().unwrap();
         let parsed: Value = serde_json::from_str(text).expect("json array");
         let arr = parsed.as_array().expect("array");
-        assert!(arr.iter().any(|d| d["device_id"] == "emulator-5554"), "{text}");
+        assert!(
+            arr.iter().any(|d| d["device_id"] == "emulator-5554"),
+            "{text}"
+        );
     }
 
     #[tokio::test]
@@ -367,9 +368,10 @@ mod tests {
         let (server_writer, mut server_output) = tokio::io::duplex(4096);
 
         let tools = test_tools();
-        let serve = tokio::spawn(async move {
-            McpServer::serve(tools, server_reader, server_writer).await
-        });
+        let serve =
+            tokio::spawn(
+                async move { McpServer::serve(tools, server_reader, server_writer).await },
+            );
 
         let input = concat!(
             "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-03-26\"}}\n",

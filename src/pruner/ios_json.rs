@@ -88,8 +88,11 @@ fn parse_node(map: &serde_json::Map<String, Value>) -> Result<RawUiNode> {
         &["contentDesc", "description", "accessibilityLabel", "help"],
     );
     let resource_id = first_string(map, &["identifier", "resourceId", "id"]);
-    let clickable = first_bool(map, &["clickable", "isClickable", "isHittable", "tapEnabled"])
-        .unwrap_or(false);
+    let clickable = first_bool(
+        map,
+        &["clickable", "isClickable", "isHittable", "tapEnabled"],
+    )
+    .unwrap_or(false);
     let enabled = first_bool(map, &["enabled", "isEnabled"]).unwrap_or(true);
     let focused = first_bool(map, &["focused", "isFocused"]).unwrap_or(false);
     let checked = first_bool(map, &["checked", "isSelected", "selected"]);
@@ -198,8 +201,9 @@ fn parse_bounds_value(value: &Value) -> Result<Option<Rect>> {
             let mut numbers = Vec::with_capacity(items.len());
             for item in items {
                 numbers.push(
-                    json_i64(Some(item))
-                        .ok_or_else(|| anyhow!("frame array contains a non-numeric value: {item}"))?,
+                    json_i64(Some(item)).ok_or_else(|| {
+                        anyhow!("frame array contains a non-numeric value: {item}")
+                    })?,
                 );
             }
             match numbers.as_slice() {
@@ -309,10 +313,7 @@ fn looks_like_node(map: &serde_json::Map<String, Value>) -> bool {
     KEYS.iter().any(|key| map.contains_key(*key))
 }
 
-fn first_string(
-    map: &serde_json::Map<String, Value>,
-    keys: &[&str],
-) -> Option<String> {
+fn first_string(map: &serde_json::Map<String, Value>, keys: &[&str]) -> Option<String> {
     keys.iter()
         .filter_map(|key| json_string(map.get(*key)))
         .find(|value| !value.trim().is_empty())
@@ -327,10 +328,7 @@ fn json_string(value: Option<&Value>) -> Option<String> {
     }
 }
 
-fn first_bool(
-    map: &serde_json::Map<String, Value>,
-    keys: &[&str],
-) -> Option<bool> {
+fn first_bool(map: &serde_json::Map<String, Value>, keys: &[&str]) -> Option<bool> {
     keys.iter()
         .filter_map(|key| parse_bool_value(map.get(*key)))
         .next()
@@ -389,24 +387,30 @@ mod tests {
         let root = parse_idb_json(json).unwrap();
 
         assert_eq!(root.class_name, "window");
-        assert_eq!(root.bounds, Rect {
-            x1: 0,
-            y1: 0,
-            x2: 390,
-            y2: 844,
-        });
+        assert_eq!(
+            root.bounds,
+            Rect {
+                x1: 0,
+                y1: 0,
+                x2: 390,
+                y2: 844,
+            }
+        );
         assert_eq!(root.children.len(), 1);
         let child = &root.children[0];
         assert_eq!(child.class_name, "button");
         assert_eq!(child.text.as_deref(), Some("Save"));
         assert!(child.clickable);
         assert!(child.enabled);
-        assert_eq!(child.bounds, Rect {
-            x1: 20,
-            y1: 100,
-            x2: 120,
-            y2: 140,
-        });
+        assert_eq!(
+            child.bounds,
+            Rect {
+                x1: 20,
+                y1: 100,
+                x2: 120,
+                y2: 140,
+            }
+        );
     }
 
     #[test]
@@ -417,12 +421,15 @@ mod tests {
 
         assert_eq!(root.class_name, "cell");
         assert_eq!(root.text.as_deref(), Some("OK"));
-        assert_eq!(root.bounds, Rect {
-            x1: 10,
-            y1: 20,
-            x2: 40,
-            y2: 60,
-        });
+        assert_eq!(
+            root.bounds,
+            Rect {
+                x1: 10,
+                y1: 20,
+                x2: 40,
+                y2: 60,
+            }
+        );
         assert!(!root.clickable);
         assert!(!root.enabled);
         assert_eq!(root.checked, Some(true));
@@ -442,26 +449,31 @@ mod tests {
         assert!(!root.focused);
         assert_eq!(root.checked, None);
         assert!(root.visible);
-        assert_eq!(root.bounds, Rect {
-            x1: 5,
-            y1: 6,
-            x2: 12,
-            y2: 14,
-        });
+        assert_eq!(
+            root.bounds,
+            Rect {
+                x1: 5,
+                y1: 6,
+                x2: 12,
+                y2: 14,
+            }
+        );
         assert!(root.children.is_empty());
     }
 
     #[test]
     fn parses_bounds_strings_and_hidden_state() {
-        let root =
-            parse_idb_json(r#"{"bounds": "[0,0][10,20]", "isHidden": true}"#).unwrap();
+        let root = parse_idb_json(r#"{"bounds": "[0,0][10,20]", "isHidden": true}"#).unwrap();
 
-        assert_eq!(root.bounds, Rect {
-            x1: 0,
-            y1: 0,
-            x2: 10,
-            y2: 20,
-        });
+        assert_eq!(
+            root.bounds,
+            Rect {
+                x1: 0,
+                y1: 0,
+                x2: 10,
+                y2: 20,
+            }
+        );
         assert!(!root.visible);
         assert_eq!(root.class_name, "XCUIElementTypeOther");
     }
@@ -477,12 +489,15 @@ mod tests {
 
         assert_eq!(root.class_name, "ViewGroup");
         assert_eq!(root.children.len(), 2);
-        assert_eq!(root.bounds, Rect {
-            x1: 0,
-            y1: 0,
-            x2: 25,
-            y2: 35,
-        });
+        assert_eq!(
+            root.bounds,
+            Rect {
+                x1: 0,
+                y1: 0,
+                x2: 25,
+                y2: 35,
+            }
+        );
     }
 
     #[test]
