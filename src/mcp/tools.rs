@@ -7,7 +7,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use crate::config::Config;
-use crate::driver::{AppAction, DeviceKey, DynDeviceDriver, LogLevel, SwipeDirection};
+use crate::driver::{
+    AppAction, DeviceKey, DriverManager, DynDeviceDriver, LogLevel, SwipeDirection,
+};
 use crate::pruner::prune_tree_opts;
 use crate::state::ref_cache::RefCache;
 use crate::vision;
@@ -70,14 +72,13 @@ pub struct ToolDefinition {
     pub input_schema: Value,
 }
 
-pub struct Tools {
+pub struct ToolExecutor {
     config: Config,
-    android: Arc<dyn DynDeviceDriver>,
-    ios: Arc<dyn DynDeviceDriver>,
+    manager: DriverManager,
     ref_cache: RefCache,
 }
 
-impl Tools {
+impl ToolExecutor {
     pub fn new(config: Config) -> Self {
         Self::with_drivers(
             config,
@@ -93,8 +94,7 @@ impl Tools {
     ) -> Self {
         Self {
             config,
-            android,
-            ios,
+            manager: DriverManager::new(android, ios),
             ref_cache: RefCache::new(),
         }
     }
@@ -134,11 +134,11 @@ impl Tools {
     }
 
     fn driver_for(&self, device_id: &str) -> &dyn DynDeviceDriver {
-        if is_ios_device(device_id) {
-            self.ios.as_ref()
-        } else {
-            self.android.as_ref()
-        }
+        self.manager.driver_for(device_id)
+    }
+
+    async fn resolve_device(&self, device_id: Option<&str>) -> Result<String> {
+        self.manager.resolve(device_id).await
     }
 
     async fn settle(&self) {
@@ -149,7 +149,10 @@ impl Tools {
 
     async fn handle_list_devices(&self, args: Value) -> Result<ToolResult> {
         let _args: ListDevicesArgs = parse_args(args)?;
-        let (android, ios) = tokio::join!(self.android.list_devices(), self.ios.list_devices());
+        let (android, ios) = tokio::join!(
+            self.manager.android().list_devices(),
+            self.manager.ios().list_devices()
+        );
         match (android, ios) {
             (Ok(mut a), Ok(i)) => {
                 a.extend(i);
@@ -171,11 +174,12 @@ impl Tools {
 
     async fn handle_get_ui_tree(&self, args: Value) -> Result<ToolResult> {
         let args: GetUiTreeArgs = parse_args(args)?;
-        let driver = self.driver_for(&args.device_id);
-        let (foreground, root) = driver.dump_ui_tree(&args.device_id).await?;
-        let (w, h) = driver.screen_size(&args.device_id).await?;
+        let device_id = self.resolve_device(args.device_id.as_deref()).await?;
+        let driver = self.driver_for(&device_id);
+        let (foreground, root) = driver.dump_ui_tree(&device_id).await?;
+        let (w, h) = driver.screen_size(&device_id).await?;
         let pruned = prune_tree_opts(root, w, h, args.include_non_interactive);
-        self.ref_cache.insert(&args.device_id, &pruned.refs);
+        self.ref_cache.insert(&device_id, &pruned.refs);
         let mut text = pruned.markdown.trim_end_matches('\n').to_string();
         let fg = foreground.trim();
         if !fg.is_empty() {
@@ -189,10 +193,11 @@ impl Tools {
         if args.max_dimension == 0 {
             bail!("max_dimension must be greater than 0");
         }
-        let driver = self.driver_for(&args.device_id);
-        let screen_size = driver.screen_size(&args.device_id).await?;
-        let png = driver.screenshot_png(&args.device_id).await?;
-        let refs = self.ref_cache.refs(&args.device_id);
+        let device_id = self.resolve_device(args.device_id.as_deref()).await?;
+        let driver = self.driver_for(&device_id);
+        let screen_size = driver.screen_size(&device_id).await?;
+        let png = driver.screenshot_png(&device_id).await?;
+        let refs = self.ref_cache.refs(&device_id);
         let annotated = vision::annotate(
             &png,
             &refs,
@@ -206,10 +211,11 @@ impl Tools {
 
     async fn handle_get_logs(&self, args: Value) -> Result<ToolResult> {
         let args: LogsArgs = parse_args(args)?;
-        let driver = self.driver_for(&args.device_id);
+        let device_id = self.resolve_device(args.device_id.as_deref()).await?;
+        let driver = self.driver_for(&device_id);
         let logs = driver
             .get_logs(
-                &args.device_id,
+                &device_id,
                 args.package_filter.as_deref(),
                 args.level.into(),
                 args.tail_lines,
@@ -222,10 +228,9 @@ impl Tools {
         let args: AppControlArgs = parse_args(args)?;
         let action: AppAction = args.action.into();
         self.config.check_package(&args.target)?;
-        let driver = self.driver_for(&args.device_id);
-        let output = driver
-            .app_control(&args.device_id, action, &args.target)
-            .await?;
+        let device_id = self.resolve_device(args.device_id.as_deref()).await?;
+        let driver = self.driver_for(&device_id);
+        let output = driver.app_control(&device_id, action, &args.target).await?;
         self.settle().await;
         let text = output.trim();
         if text.is_empty() {
@@ -237,11 +242,11 @@ impl Tools {
 
     async fn handle_tap(&self, args: Value) -> Result<ToolResult> {
         let args: TapArgs = parse_args(args)?;
+        let device_id = self.resolve_device(args.device_id.as_deref()).await?;
         let (x, y) = if let Some(ref_id) = args.ref_id {
-            let rect = self.ref_cache.get(&args.device_id, ref_id).ok_or_else(|| {
+            let rect = self.ref_cache.get(&device_id, ref_id).ok_or_else(|| {
                 anyhow::anyhow!(
-                    "unknown ref_id {ref_id} for device {}; call mobile_get_ui_tree first",
-                    args.device_id
+                    "unknown ref_id {ref_id} for device {device_id}; call mobile_get_ui_tree first"
                 )
             })?;
             rect.center()
@@ -251,8 +256,8 @@ impl Tools {
                 _ => bail!("provide ref_id or both x and y"),
             }
         };
-        let driver = self.driver_for(&args.device_id);
-        driver.tap(&args.device_id, x, y, args.long_press).await?;
+        let driver = self.driver_for(&device_id);
+        driver.tap(&device_id, x, y, args.long_press).await?;
         self.settle().await;
         let text = if args.long_press {
             format!("Long-pressed at ({x}, {y})")
@@ -264,21 +269,21 @@ impl Tools {
 
     async fn handle_input_text(&self, args: Value) -> Result<ToolResult> {
         let args: InputTextArgs = parse_args(args)?;
+        let device_id = self.resolve_device(args.device_id.as_deref()).await?;
         if let Some(ref_id) = args.ref_id {
-            let rect = self.ref_cache.get(&args.device_id, ref_id).ok_or_else(|| {
+            let rect = self.ref_cache.get(&device_id, ref_id).ok_or_else(|| {
                 anyhow::anyhow!(
-                    "unknown ref_id {ref_id} for device {}; call mobile_get_ui_tree first",
-                    args.device_id
+                    "unknown ref_id {ref_id} for device {device_id}; call mobile_get_ui_tree first"
                 )
             })?;
             let (x, y) = rect.center();
-            let driver = self.driver_for(&args.device_id);
-            driver.tap(&args.device_id, x, y, false).await?;
+            let driver = self.driver_for(&device_id);
+            driver.tap(&device_id, x, y, false).await?;
             tokio::time::sleep(Duration::from_millis(FOCUS_DELAY_MS)).await;
         }
-        let driver = self.driver_for(&args.device_id);
+        let driver = self.driver_for(&device_id);
         driver
-            .input_text(&args.device_id, &args.text, args.submit)
+            .input_text(&device_id, &args.text, args.submit)
             .await?;
         self.settle().await;
         Ok(ToolResult::text("Text entered"))
@@ -286,16 +291,17 @@ impl Tools {
 
     async fn handle_swipe_or_key(&self, args: Value) -> Result<ToolResult> {
         let args: SwipeOrKeyArgs = parse_args(args)?;
-        let driver = self.driver_for(&args.device_id);
+        let device_id = self.resolve_device(args.device_id.as_deref()).await?;
+        let driver = self.driver_for(&device_id);
         let text = match (args.direction, args.key) {
             (Some(direction), None) => {
                 let name = direction.as_name();
-                driver.swipe(&args.device_id, direction.into()).await?;
+                driver.swipe(&device_id, direction.into()).await?;
                 format!("Swiped {name}")
             }
             (None, Some(key)) => {
                 let name = key.as_name();
-                driver.press_key(&args.device_id, key.into()).await?;
+                driver.press_key(&device_id, key.into()).await?;
                 format!("Pressed {name}")
             }
             _ => bail!("provide exactly one of direction or key"),
@@ -399,14 +405,16 @@ pub struct ListDevicesArgs {}
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct GetUiTreeArgs {
-    pub device_id: String,
+    #[serde(default)]
+    pub device_id: Option<String>,
     #[serde(default)]
     pub include_non_interactive: bool,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct ScreenshotArgs {
-    pub device_id: String,
+    #[serde(default)]
+    pub device_id: Option<String>,
     #[serde(default = "default_max_dimension")]
     pub max_dimension: u32,
     #[serde(default = "default_true")]
@@ -415,7 +423,8 @@ pub struct ScreenshotArgs {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct LogsArgs {
-    pub device_id: String,
+    #[serde(default)]
+    pub device_id: Option<String>,
     #[serde(default)]
     pub package_filter: Option<String>,
     #[serde(default = "default_level")]
@@ -446,14 +455,16 @@ impl From<AppActionArg> for AppAction {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct AppControlArgs {
-    pub device_id: String,
+    #[serde(default)]
+    pub device_id: Option<String>,
     pub action: AppActionArg,
     pub target: String,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct TapArgs {
-    pub device_id: String,
+    #[serde(default)]
+    pub device_id: Option<String>,
     #[serde(default)]
     #[schemars(default)]
     pub ref_id: Option<u32>,
@@ -470,7 +481,8 @@ pub struct TapArgs {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct InputTextArgs {
-    pub device_id: String,
+    #[serde(default)]
+    pub device_id: Option<String>,
     #[serde(default)]
     #[schemars(default)]
     pub ref_id: Option<u32>,
@@ -541,30 +553,14 @@ impl DeviceKeyArg {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct SwipeOrKeyArgs {
-    pub device_id: String,
+    #[serde(default)]
+    pub device_id: Option<String>,
     #[serde(default)]
     #[schemars(default)]
     pub direction: Option<SwipeDirectionArg>,
     #[serde(default)]
     #[schemars(default)]
     pub key: Option<DeviceKeyArg>,
-}
-
-pub fn is_ios_device(device_id: &str) -> bool {
-    let bytes = device_id.as_bytes();
-    if bytes.len() != 36 {
-        return false;
-    }
-    for (i, b) in bytes.iter().enumerate() {
-        let ok = match i {
-            8 | 13 | 18 | 23 => *b == b'-',
-            _ => b.is_ascii_hexdigit(),
-        };
-        if !ok {
-            return false;
-        }
-    }
-    true
 }
 
 #[cfg(test)]
@@ -593,6 +589,7 @@ pub(crate) mod test_support {
             enabled: true,
             focused: false,
             checked: None,
+            password: false,
             visible: true,
             bounds: Rect {
                 x1: 0,
@@ -609,6 +606,7 @@ pub(crate) mod test_support {
                 enabled: true,
                 focused: false,
                 checked: None,
+                password: false,
                 visible: true,
                 bounds: Rect {
                     x1: 100,
@@ -740,6 +738,11 @@ pub(crate) mod test_support {
             Ok(self.png.clone())
         }
 
+        async fn foreground_package(&self, device_id: &str) -> anyhow::Result<String> {
+            self.record(format!("foreground_package:{device_id}"));
+            Ok(self.foreground.clone())
+        }
+
         async fn get_logs(
             &self,
             device_id: &str,
@@ -758,7 +761,7 @@ mod tests {
     use super::test_support::{device, sample_png, sample_tree, MockDriver};
     use super::*;
     use crate::config::Config;
-    use crate::driver::{Platform, Rect};
+    use crate::driver::{is_ios_device, DeviceInfo, Platform, Rect};
     use serde_json::json;
 
     impl ToolContent {
@@ -773,8 +776,8 @@ mod tests {
     fn tools_with(
         android: Arc<MockDriver>,
         ios: Arc<MockDriver>,
-    ) -> (Tools, Arc<MockDriver>, Arc<MockDriver>) {
-        let tools = Tools::with_drivers(
+    ) -> (ToolExecutor, Arc<MockDriver>, Arc<MockDriver>) {
+        let tools = ToolExecutor::with_drivers(
             Config::default(),
             android.clone() as Arc<dyn DynDeviceDriver>,
             ios.clone() as Arc<dyn DynDeviceDriver>,
@@ -782,9 +785,95 @@ mod tests {
         (tools, android, ios)
     }
 
+    fn tools_with_devices(
+        android_devices: Vec<DeviceInfo>,
+        ios_devices: Vec<DeviceInfo>,
+    ) -> (ToolExecutor, Arc<MockDriver>, Arc<MockDriver>) {
+        let android = Arc::new(MockDriver {
+            devices: android_devices,
+            ..Default::default()
+        });
+        let ios = Arc::new(MockDriver {
+            devices: ios_devices,
+            ..Default::default()
+        });
+        let tools = ToolExecutor::with_drivers(
+            Config::default(),
+            android.clone() as Arc<dyn DynDeviceDriver>,
+            ios.clone() as Arc<dyn DynDeviceDriver>,
+        );
+        (tools, android, ios)
+    }
+
+    #[tokio::test]
+    async fn omitted_device_id_resolves_single_android_device() {
+        let (tools, android, _) =
+            tools_with_devices(vec![device(Platform::Android, "emulator-5554")], vec![]);
+        let result = tools
+            .call("mobile_tap", json!({"x": 5, "y": 6}))
+            .await
+            .expect("result");
+        assert!(!result.is_error);
+        assert_eq!(
+            android.calls(),
+            vec![
+                "list_devices".to_string(),
+                "tap:emulator-5554:5:6:false".to_string()
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn omitted_device_id_resolves_single_ios_simulator() {
+        let udid = "00000000-0000-0000-0000-000000000001";
+        let (tools, _, ios) = tools_with_devices(vec![], vec![device(Platform::Ios, udid)]);
+        let result = tools
+            .call("mobile_swipe_or_key", json!({"key": "home"}))
+            .await
+            .expect("result");
+        assert!(!result.is_error);
+        assert_eq!(
+            ios.calls(),
+            vec!["list_devices".to_string(), format!("press_key:{udid}:Home")]
+        );
+    }
+
+    #[tokio::test]
+    async fn omitted_device_id_errors_when_no_devices() {
+        let (tools, _, _) = tools_with_devices(vec![], vec![]);
+        let result = tools
+            .call("mobile_tap", json!({"x": 1, "y": 2}))
+            .await
+            .expect("result");
+        assert!(result.is_error);
+        let text = result.content[0].text();
+        assert!(text.contains("No active Android devices or booted iOS Simulators found"));
+        assert!(text.contains("phonecut doctor"));
+    }
+
+    #[tokio::test]
+    async fn omitted_device_id_errors_when_multiple_devices() {
+        let (tools, _, _) = tools_with_devices(
+            vec![device(Platform::Android, "emulator-5554")],
+            vec![device(
+                Platform::Ios,
+                "00000000-0000-0000-0000-000000000001",
+            )],
+        );
+        let result = tools
+            .call("mobile_tap", json!({"x": 1, "y": 2}))
+            .await
+            .expect("result");
+        assert!(result.is_error);
+        let text = result.content[0].text();
+        assert!(text.contains("Multiple devices/simulators are connected"));
+        assert!(text.contains("emulator-5554"));
+        assert!(text.contains("00000000-0000-0000-0000-000000000001"));
+    }
+
     #[test]
     fn tools_list_contains_read_tools_with_object_schemas() {
-        let value = Tools::list_tools();
+        let value = ToolExecutor::list_tools();
         let tools = value["tools"].as_array().expect("tools array");
         let names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
         assert_eq!(
@@ -815,8 +904,20 @@ mod tests {
             .iter()
             .find(|t| t["name"] == "mobile_get_ui_tree")
             .unwrap();
-        let required = tree["inputSchema"]["required"].as_array().unwrap();
-        assert!(required.iter().any(|v| v.as_str() == Some("device_id")));
+        let required = tree["inputSchema"]["required"]
+            .as_array()
+            .map(|items| {
+                items
+                    .iter()
+                    .filter_map(|v| v.as_str().map(str::to_owned))
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        assert!(
+            !required.iter().any(|v| v == "device_id"),
+            "device_id must be optional so it can be auto-resolved"
+        );
+        assert!(tree["inputSchema"]["properties"]["device_id"].is_object());
         let tap = tools.iter().find(|t| t["name"] == "mobile_tap").unwrap();
         assert!(tap["inputSchema"]["properties"]["ref_id"].is_object());
         assert!(tap["inputSchema"]["properties"]["x"].is_object());
@@ -1065,7 +1166,7 @@ mod tests {
             allow_packages: vec!["com.example.*".to_string()],
             deny_packages: vec!["com.evil.*".to_string()],
         };
-        let tools = Tools::with_drivers(config, android.clone(), ios);
+        let tools = ToolExecutor::with_drivers(config, android.clone(), ios);
 
         let denied = tools
             .call(
@@ -1139,7 +1240,7 @@ mod tests {
     async fn app_control_open_deeplink_works_when_allow_is_empty() {
         let android = Arc::new(MockDriver::default());
         let ios = Arc::new(MockDriver::default());
-        let tools = Tools::with_drivers(Config::default(), android.clone(), ios);
+        let tools = ToolExecutor::with_drivers(Config::default(), android.clone(), ios);
 
         let deeplink = tools
             .call(
@@ -1160,7 +1261,7 @@ mod tests {
             settle_ms: 0,
             ..Config::default()
         };
-        let tools = Tools::with_drivers(config, android.clone(), ios);
+        let tools = ToolExecutor::with_drivers(config, android.clone(), ios);
         tools.ref_cache().insert(
             "emulator-5554",
             &[(
@@ -1213,7 +1314,7 @@ mod tests {
             settle_ms: 0,
             ..Config::default()
         };
-        let tools = Tools::with_drivers(config, android.clone(), ios);
+        let tools = ToolExecutor::with_drivers(config, android.clone(), ios);
 
         let unknown = tools
             .call(
@@ -1267,7 +1368,7 @@ mod tests {
             settle_ms: 0,
             ..Config::default()
         };
-        let tools = Tools::with_drivers(config, android.clone(), ios);
+        let tools = ToolExecutor::with_drivers(config, android.clone(), ios);
         tools.ref_cache().insert(
             "emulator-5554",
             &[(
@@ -1340,7 +1441,7 @@ mod tests {
             settle_ms: 0,
             ..Config::default()
         };
-        let tools = Tools::with_drivers(config, android.clone(), ios);
+        let tools = ToolExecutor::with_drivers(config, android.clone(), ios);
 
         let up = tools
             .call(
@@ -1429,7 +1530,7 @@ mod tests {
             settle_ms: 20,
             ..Config::default()
         };
-        let tools = Tools::with_drivers(config, android.clone(), ios);
+        let tools = ToolExecutor::with_drivers(config, android.clone(), ios);
 
         let start = std::time::Instant::now();
         let r = tools
@@ -1485,7 +1586,10 @@ mod tests {
         let none = tools.call("nope", json!({})).await;
         assert!(none.is_none());
 
-        let bad = tools.call("mobile_get_ui_tree", json!({})).await.unwrap();
+        let bad = tools
+            .call("mobile_get_ui_tree", json!({"device_id": 5}))
+            .await
+            .unwrap();
         assert!(bad.is_error);
         assert!(
             bad.content[0].text().contains("invalid arguments"),

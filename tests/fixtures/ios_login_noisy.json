@@ -1,0 +1,85 @@
+{
+  "root": {
+    "type": "XCUIElementTypeWindow",
+    "name": "Login",
+    "frame": { "x": 0, "y": 0, "width": 390, "height": 844 },
+    "children": [
+      {
+        "type": "XCUIElementTypeOther",
+        "name": "DecorativeView",
+        "frame": { "x": 0, "y": 0, "width": 390, "height": 120 },
+        "children": [
+          {
+            "type": "XCUIElementTypeImage",
+            "name": "logo",
+            "frame": { "x": 150, "y": 20, "width": 90, "height": 100 },
+            "children": []
+          }
+        ]
+      },
+      {
+        "type": "XCUIElementTypeOther",
+        "name": "Form",
+        "frame": { "x": 20, "y": 160, "width": 350, "height": 620 },
+        "children": [
+          {
+            "type": "XCUIElementTypeStaticText",
+            "name": "Sign in",
+            "value": "Sign in",
+            "frame": { "x": 20, "y": 180, "width": 350, "height": 60 },
+            "children": []
+          },
+          {
+            "type": "XCUIElementTypeOther",
+            "name": "Spacer",
+            "frame": { "x": 20, "y": 280, "width": 350, "height": 40 },
+            "children": []
+          },
+          {
+            "type": "XCUIElementTypeTextField",
+            "name": "email_input",
+            "value": "",
+            "frame": { "x": 20, "y": 400, "width": 350, "height": 120 },
+            "children": []
+          },
+          {
+            "type": "XCUIElementTypeSecureTextField",
+            "name": "password_input",
+            "value": "",
+            "secureTextEntry": true,
+            "frame": { "x": 20, "y": 560, "width": 350, "height": 120 },
+            "children": []
+          },
+          {
+            "type": "XCUIElementTypeOther",
+            "name": "Spacer2",
+            "frame": { "x": 20, "y": 720, "width": 350, "height": 40 },
+            "children": []
+          },
+          {
+            "type": "XCUIElementTypeButton",
+            "name": "sign_in_button",
+            "title": "Sign in",
+            "tapEnabled": true,
+            "frame": { "x": 20, "y": 780, "width": 350, "height": 120 },
+            "children": []
+          }
+        ]
+      },
+      {
+        "type": "XCUIElementTypeOther",
+        "name": "Footer",
+        "frame": { "x": 0, "y": 900, "width": 390, "height": 200 },
+        "children": [
+          {
+            "type": "XCUIElementTypeStaticText",
+            "name": "forgot",
+            "value": "Forgot password?",
+            "frame": { "x": 20, "y": 920, "width": 350, "height": 60 },
+            "children": []
+          }
+        ]
+      }
+    ]
+  }
+}

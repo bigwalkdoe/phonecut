@@ -228,6 +228,13 @@ impl DeviceDriver for AndroidDriver {
         parse_wm_size(&output).ok_or_else(|| anyhow!("could not parse screen size from: {output}"))
     }
 
+    async fn foreground_package(&self, device_id: &str) -> Result<String> {
+        let output = self
+            .run_string(&["-s", device_id, "shell", "dumpsys", "window", "windows"])
+            .await?;
+        Ok(parse_android_foreground(&output))
+    }
+
     async fn dump_ui_tree(&self, device_id: &str) -> Result<(String, RawUiNode)> {
         let xml = self
             .run_string(&["-s", device_id, "shell", "uiautomator", "dump", "/dev/tty"])
@@ -770,5 +777,16 @@ esac
         assert!(filtered.contains("Started com.example.app"));
         assert!(filtered.contains("Fatal error in com.example.app"));
         assert!(!filtered.contains("W/NotificationService"));
+    }
+
+    #[tokio::test]
+    async fn foreground_package_reads_dumpsys_window() {
+        let fake = FakeAdb::new(XML, LOGCAT, SCREENSHOT);
+        let driver = AndroidDriver::with_adb(fake.script.clone());
+        assert_eq!(
+            driver.foreground_package("emulator-5554").await.unwrap(),
+            "com.example.app/.MainActivity"
+        );
+        assert!(fake.logged().contains("dumpsys window windows"));
     }
 }
