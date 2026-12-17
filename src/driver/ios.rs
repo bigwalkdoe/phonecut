@@ -398,7 +398,7 @@ mod tests {
         fn new(screenshot: &[u8]) -> Self {
             let n = COUNTER.fetch_add(1, Ordering::Relaxed);
             let dir = std::env::temp_dir().join(format!(
-                "tapmcp-fake-ios-{}-{n}",
+                "phonecut-fake-ios-{}-{n}",
                 std::process::id()
             ));
             let _ = std::fs::remove_dir_all(&dir);

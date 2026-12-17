@@ -863,6 +863,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "35fb2e5f958ec131621fdd531e9fc186ed768cbe395337403ae56c17a74c68ec"
 
 [[package]]
+name = "phonecut"
+version = "0.1.0"
+dependencies = [
+ "ab_glyph",
+ "anyhow",
+ "image",
+ "imageproc",
+ "quick-xml",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "pin-project-lite"
 version = "0.2.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1282,20 +1296,6 @@ dependencies = [
  "proc-macro2",
  "quote",
  "unicode-ident",
-]
-
-[[package]]
-name = "tapmcp"
-version = "0.1.0"
-dependencies = [
- "ab_glyph",
- "anyhow",
- "image",
- "imageproc",
- "quick-xml",
- "serde",
- "serde_json",
- "tokio",
 ]
 
 [[package]]
