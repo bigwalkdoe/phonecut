@@ -385,11 +385,17 @@ mod tests {
     const APP_CONTAINER: &str = "/path/to/App.app\n";
 
     struct FakeTools {
-        _dir: PathBuf,
+        dir: PathBuf,
         simctl: PathBuf,
         idb: PathBuf,
         simctl_log: PathBuf,
         idb_log: PathBuf,
+    }
+
+    impl Drop for FakeTools {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.dir);
+        }
     }
 
     static COUNTER: AtomicU32 = AtomicU32::new(0);
@@ -500,7 +506,7 @@ esac
             .unwrap();
 
             Self {
-                _dir: dir,
+                dir,
                 simctl,
                 idb,
                 simctl_log,
@@ -527,13 +533,7 @@ esac
         for (placeholder, path) in replacements {
             content = content.replace(placeholder, &path.to_string_lossy());
         }
-        std::fs::write(path, content)?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755))?;
-        }
-        Ok(())
+        crate::driver::write_executable_script(path, &content)
     }
 
     fn png(width: u32, height: u32) -> Vec<u8> {

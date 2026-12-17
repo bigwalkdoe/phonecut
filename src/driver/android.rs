@@ -337,9 +337,15 @@ E/AndroidRuntime: Fatal error in com.example.app"#;
     const SCREENSHOT: &[u8] = b"\x89PNG\r\n\x1a\nfake-screenshot";
 
     struct FakeAdb {
-        _dir: PathBuf,
+        dir: PathBuf,
         script: PathBuf,
         log: PathBuf,
+    }
+
+    impl Drop for FakeAdb {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.dir);
+        }
     }
 
     static COUNTER: AtomicU32 = AtomicU32::new(0);
@@ -410,14 +416,9 @@ esac
                 .replace("__XML__", &xml_path.to_string_lossy())
                 .replace("__SCREENSHOT__", &screenshot_path.to_string_lossy())
                 .replace("__LOGCAT__", &logcat_path.to_string_lossy());
-            std::fs::write(&script, script_content).unwrap();
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
-            }
+            crate::driver::write_executable_script(&script, &script_content).unwrap();
             Self {
-                _dir: dir,
+                dir,
                 script,
                 log,
             }

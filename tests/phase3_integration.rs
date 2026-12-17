@@ -11,9 +11,15 @@ const XML: &str = r#"<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
 <hierarchy><node index="0" text="" resource-id="" class="android.widget.FrameLayout" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[0,0][400,300]"><node index="1" text="Save" resource-id="com.example:id/save" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[100,100][300,200]" /><node index="2" text="Cancel" resource-id="com.example:id/cancel" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[100,220][300,280]" /></node></hierarchy>"#;
 
 struct FakeAdb {
-    _dir: PathBuf,
+    dir: PathBuf,
     script: PathBuf,
     log: PathBuf,
+}
+
+impl Drop for FakeAdb {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
 }
 
 static COUNTER: AtomicU32 = AtomicU32::new(0);
@@ -76,7 +82,7 @@ esac
             std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
         }
         Self {
-            _dir: dir,
+            dir,
             script,
             log,
         }

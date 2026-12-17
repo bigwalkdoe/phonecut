@@ -154,6 +154,40 @@ pub trait DeviceDriver {
     ) -> anyhow::Result<String>;
 }
 
+/// Write an executable shell script from a child process so no open write handle
+/// exists in the test process for other concurrently spawned children to inherit
+/// (which can otherwise fail `execve` with `ETXTBSY`).
+#[cfg(test)]
+pub(crate) fn write_executable_script(
+    path: &std::path::Path,
+    content: &str,
+) -> std::io::Result<()> {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+
+    let mut child = Command::new("/bin/sh")
+        .arg("-c")
+        .arg("cat > \"$1\" && chmod 755 \"$1\"")
+        .arg("sh")
+        .arg(path)
+        .stdin(Stdio::piped())
+        .spawn()?;
+    let write_result = child
+        .stdin
+        .take()
+        .expect("piped stdin")
+        .write_all(content.as_bytes());
+    let status = child.wait()?;
+    write_result?;
+    if !status.success() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::Other,
+            format!("failed to write executable {}", path.display()),
+        ));
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::Rect;
