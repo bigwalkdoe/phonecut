@@ -219,7 +219,7 @@ impl Tools {
     async fn handle_app_control(&self, args: Value) -> Result<ToolResult> {
         let args: AppControlArgs = parse_args(args)?;
         let action: AppAction = args.action.into();
-        self.config.check_target(action, &args.target)?;
+        self.config.check_package(&args.target)?;
         let driver = self.driver_for(&args.device_id);
         let output = driver
             .app_control(&args.device_id, action, &args.target)
@@ -1079,14 +1079,37 @@ mod tests {
             )
             .await
             .unwrap();
-        assert!(!deeplink.is_error, "{}", deeplink.content[0].text());
-        let calls = android.calls();
+        assert!(deeplink.is_error, "{}", deeplink.content[0].text());
         assert!(
-            calls
-                .iter()
-                .any(|c| c == "app_control:emulator-5554:OpenDeeplink:https://good.example/page"),
-            "{calls:?}"
+            deeplink.content[0].text().contains("not in allow_packages"),
+            "{}",
+            deeplink.content[0].text()
         );
+        assert!(
+            !android
+                .calls()
+                .iter()
+                .any(|c| c.contains("OpenDeeplink")),
+            "{:?}",
+            android.calls()
+        );
+    }
+
+    #[tokio::test]
+    async fn app_control_open_deeplink_works_when_allow_is_empty() {
+        let android = Arc::new(MockDriver::default());
+        let ios = Arc::new(MockDriver::default());
+        let tools = Tools::with_drivers(Config::default(), android.clone(), ios);
+
+        let deeplink = tools
+            .call(
+                "mobile_app_control",
+                json!({"device_id":"emulator-5554","action":"open_deeplink","target":"https://good.example/page"}),
+            )
+            .await
+            .unwrap();
+        assert!(!deeplink.is_error, "{}", deeplink.content[0].text());
+        assert!(android.calls().iter().any(|c| c.contains("OpenDeeplink")));
     }
 
     #[tokio::test]
