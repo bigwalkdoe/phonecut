@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use crate::config::Config;
 use crate::driver::{
-    AppAction, DeviceInfo, DeviceKey, DynDeviceDriver, LogLevel, Platform, SwipeDirection,
+    AppAction, DeviceKey, DynDeviceDriver, LogLevel, SwipeDirection,
 };
 use crate::pruner::prune_tree_opts;
 use crate::state::ref_cache::RefCache;
@@ -570,7 +570,7 @@ pub fn is_ios_device(device_id: &str) -> bool {
 #[cfg(test)]
 pub(crate) mod test_support {
     use super::*;
-    use crate::driver::{AppAction, DeviceKey, Rect, SwipeDirection};
+    use crate::driver::{AppAction, DeviceInfo, DeviceKey, Platform, Rect, SwipeDirection};
     use std::sync::Mutex;
 
     pub fn device(platform: Platform, id: &str) -> DeviceInfo {
