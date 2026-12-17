@@ -14,6 +14,9 @@ struct Cli {
     /// Device/simulator id; auto-selects when exactly one is connected.
     #[arg(long, global = true, value_name = "ID")]
     device: Option<String>,
+    /// Emit machine-readable JSON output where supported.
+    #[arg(long, global = true)]
+    json: bool,
     #[command(subcommand)]
     command: Commands,
 }
@@ -46,6 +49,8 @@ enum Commands {
     Tree {
         #[arg(long)]
         include_non_interactive: bool,
+        #[arg(long)]
+        refs: bool,
     },
     Tap {
         ref_id: u32,
@@ -149,37 +154,47 @@ pub enum RefsCmd {
 }
 
 pub async fn run() -> Result<()> {
-    let Cli { device, command } = Cli::parse();
+    let Cli {
+        device,
+        json,
+        command,
+    } = Cli::parse();
     match command {
         Commands::Serve => commands::cmd_serve().await,
         Commands::Install => commands::cmd_install(),
         Commands::Doctor => commands::cmd_doctor().await,
-        Commands::Devices => commands::cmd_devices().await,
+        Commands::Devices => commands::cmd_devices(json).await,
         Commands::Completions { shell } => commands::cmd_completions(shell).await,
-        Commands::Swipe { direction } => commands::cmd_swipe(device.as_deref(), direction).await,
-        Commands::Key { key } => commands::cmd_key(device.as_deref(), key).await,
+        Commands::Swipe { direction } => {
+            commands::cmd_swipe(device.as_deref(), direction, json).await
+        }
+        Commands::Key { key } => commands::cmd_key(device.as_deref(), key, json).await,
         Commands::Config { command } => commands::cmd_config(command).await,
         Commands::Refs { command } => commands::cmd_refs(command).await,
         Commands::Tree {
             include_non_interactive,
-        } => commands::cmd_tree(device.as_deref(), include_non_interactive).await,
-        Commands::Tap { ref_id } => commands::cmd_tap(device.as_deref(), ref_id).await,
+            refs,
+        } => commands::cmd_tree(device.as_deref(), include_non_interactive, json, refs).await,
+        Commands::Tap { ref_id } => commands::cmd_tap(device.as_deref(), ref_id, json).await,
         Commands::Type {
             ref_id,
             text,
             submit,
-        } => commands::cmd_type(device.as_deref(), ref_id, &text, submit).await,
-        Commands::App { action } => commands::cmd_app(device.as_deref(), action).await,
+        } => commands::cmd_type(device.as_deref(), ref_id, &text, submit, json).await,
+        Commands::App { action } => commands::cmd_app(device.as_deref(), action, json).await,
         Commands::Screenshot {
             output,
             max_dimension,
             no_annotate,
-        } => commands::cmd_screenshot(device.as_deref(), output, max_dimension, !no_annotate).await,
+        } => {
+            commands::cmd_screenshot(device.as_deref(), output, max_dimension, !no_annotate, json)
+                .await
+        }
         Commands::Logs {
             package,
             level,
             tail,
-        } => commands::cmd_logs(device.as_deref(), package.as_deref(), &level, tail).await,
+        } => commands::cmd_logs(device.as_deref(), package.as_deref(), &level, tail, json).await,
     }
 }
 
@@ -214,7 +229,8 @@ mod tests {
         assert_eq!(
             Cli::try_parse_from(["phonecut", "tree"]).unwrap().command,
             Commands::Tree {
-                include_non_interactive: false
+                include_non_interactive: false,
+                refs: false
             }
         );
         assert_eq!(
@@ -337,6 +353,40 @@ mod tests {
                 command: RefsCmd::Clear {
                     device: Some("emulator-5554".to_string())
                 }
+            }
+        );
+    }
+
+    #[test]
+    fn cli_parses_json_flag_before_and_after() {
+        assert!(
+            Cli::try_parse_from(["phonecut", "--json", "devices"])
+                .unwrap()
+                .json
+        );
+        assert!(
+            Cli::try_parse_from(["phonecut", "devices", "--json"])
+                .unwrap()
+                .json
+        );
+    }
+
+    #[test]
+    fn cli_parses_tree_refs_flag() {
+        assert_eq!(
+            Cli::try_parse_from(["phonecut", "tree", "--refs"])
+                .unwrap()
+                .command,
+            Commands::Tree {
+                include_non_interactive: false,
+                refs: true
+            }
+        );
+        assert_eq!(
+            Cli::try_parse_from(["phonecut", "tree"]).unwrap().command,
+            Commands::Tree {
+                include_non_interactive: false,
+                refs: false
             }
         );
     }

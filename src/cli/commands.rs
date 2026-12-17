@@ -10,7 +10,10 @@ use std::path::PathBuf;
 use tracing_subscriber::EnvFilter;
 
 use super::config_cmd;
-use super::output::{error_text, print_text};
+use super::output::{
+    emit_result, error_text, fail_json, print_text, reject_json_for_binary, render_devices_table,
+    render_refs_summary, result_text,
+};
 use super::refs;
 use super::AppActionCmd;
 use super::ConfigCmd;
@@ -104,10 +107,20 @@ async fn list_device_count(config: Config) -> Option<usize> {
     Some(devices.len())
 }
 
-pub async fn cmd_devices() -> Result<()> {
+pub async fn cmd_devices(json: bool) -> Result<()> {
     let tools = ToolExecutor::new(Config::from_env()?);
     let result = call_tool(&tools, "mobile_list_devices", json!({})).await?;
-    print_text(&result)
+    if json {
+        if result.is_error {
+            return fail_json(true, &error_text(&result));
+        }
+        return print_text(&result);
+    }
+    let text = result_text(&result)?;
+    let devices: Vec<DeviceInfo> =
+        serde_json::from_str(text).context("parsing mobile_list_devices output")?;
+    println!("{}", render_devices_table(&devices));
+    Ok(())
 }
 
 pub async fn cmd_completions(shell: Shell) -> Result<()> {
@@ -115,28 +128,28 @@ pub async fn cmd_completions(shell: Shell) -> Result<()> {
     Ok(())
 }
 
-pub async fn cmd_swipe(device: Option<&str>, direction: SwipeDir) -> Result<()> {
+pub async fn cmd_swipe(device: Option<&str>, direction: SwipeDir, json: bool) -> Result<()> {
     let tools = ToolExecutor::new(Config::from_env()?);
-    let device = resolve_device(&tools, device).await?;
+    let device = resolved_device(&tools, device, json).await?;
     let result = call_tool(
         &tools,
         "mobile_swipe_or_key",
         json!({"device_id": device, "direction": direction.as_arg()}),
     )
     .await?;
-    print_text(&result)
+    emit_result(&result, json)
 }
 
-pub async fn cmd_key(device: Option<&str>, key: KeyName) -> Result<()> {
+pub async fn cmd_key(device: Option<&str>, key: KeyName, json: bool) -> Result<()> {
     let tools = ToolExecutor::new(Config::from_env()?);
-    let device = resolve_device(&tools, device).await?;
+    let device = resolved_device(&tools, device, json).await?;
     let result = call_tool(
         &tools,
         "mobile_swipe_or_key",
         json!({"device_id": device, "key": key.as_arg()}),
     )
     .await?;
-    print_text(&result)
+    emit_result(&result, json)
 }
 
 pub async fn cmd_config(command: ConfigCmd) -> Result<()> {
@@ -170,34 +183,75 @@ pub async fn cmd_refs(command: RefsCmd) -> Result<()> {
     Ok(())
 }
 
-pub async fn cmd_tree(device: Option<&str>, include_non_interactive: bool) -> Result<()> {
+pub async fn cmd_tree(
+    device: Option<&str>,
+    include_non_interactive: bool,
+    json: bool,
+    show_refs: bool,
+) -> Result<()> {
     let tools = ToolExecutor::new(Config::from_env()?);
-    let device = resolve_device(&tools, device).await?;
+    let device = resolved_device(&tools, device, json).await?;
     let result = call_tool(
         &tools,
         "mobile_get_ui_tree",
         json!({"device_id": device, "include_non_interactive": include_non_interactive}),
     )
     .await?;
-    print_text(&result)?;
+    if json {
+        let text = match result_text(&result) {
+            Ok(text) => text,
+            Err(err) => return fail_json(true, &format!("{err:#}")),
+        };
+        let refs = tools.ref_cache().refs(&device);
+        let value = serde_json::json!({
+            "markdown": text,
+            "refs": refs
+                .iter()
+                .map(|(id, rect)| {
+                    vec![
+                        *id as i64,
+                        rect.x1 as i64,
+                        rect.y1 as i64,
+                        rect.x2 as i64,
+                        rect.y2 as i64,
+                    ]
+                })
+                .collect::<Vec<_>>(),
+        });
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&value).expect("tree JSON serializes")
+        );
+    } else {
+        print_text(&result)?;
+        if show_refs {
+            let refs = tools.ref_cache().refs(&device);
+            println!();
+            println!("{}", render_refs_summary(&refs));
+        }
+    }
 
     let path = refs::cache_path()?;
     let mut store = refs::load_store(&path)?;
-    let refs = tools.ref_cache().refs(&device);
-    store.insert(device.clone(), refs::refs_to_store(&device, &refs));
+    let cached = tools.ref_cache().refs(&device);
+    store.insert(device.clone(), refs::refs_to_store(&device, &cached));
     refs::save_store(&path, &store)
 }
 
-pub async fn cmd_tap(device: Option<&str>, ref_id: u32) -> Result<()> {
+pub async fn cmd_tap(device: Option<&str>, ref_id: u32, json: bool) -> Result<()> {
     let tools = ToolExecutor::new(Config::from_env()?);
-    let device = resolve_device(&tools, device).await?;
+    let device = resolved_device(&tools, device, json).await?;
     let path = refs::cache_path()?;
     let store = refs::load_store(&path)?;
-    let refs = refs::store_to_refs(&device, &store)
-        .ok_or_else(|| anyhow!("no cached refs for {device}; run `phonecut tree` first"))?;
-    if refs.is_empty() {
-        bail!("no cached refs for {device}; run `phonecut tree` first");
-    }
+    let refs = match refs::store_to_refs(&device, &store) {
+        Some(refs) if !refs.is_empty() => refs,
+        _ => {
+            return fail_json(
+                json,
+                &format!("no cached refs for {device}; run `phonecut tree` first"),
+            )
+        }
+    };
     tools.load_refs(&device, &refs);
     let result = call_tool(
         &tools,
@@ -205,19 +259,29 @@ pub async fn cmd_tap(device: Option<&str>, ref_id: u32) -> Result<()> {
         json!({"device_id": device, "ref_id": ref_id}),
     )
     .await?;
-    print_text(&result)
+    emit_result(&result, json)
 }
 
-pub async fn cmd_type(device: Option<&str>, ref_id: u32, text: &str, submit: bool) -> Result<()> {
+pub async fn cmd_type(
+    device: Option<&str>,
+    ref_id: u32,
+    text: &str,
+    submit: bool,
+    json: bool,
+) -> Result<()> {
     let tools = ToolExecutor::new(Config::from_env()?);
-    let device = resolve_device(&tools, device).await?;
+    let device = resolved_device(&tools, device, json).await?;
     let path = refs::cache_path()?;
     let store = refs::load_store(&path)?;
-    let refs = refs::store_to_refs(&device, &store)
-        .ok_or_else(|| anyhow!("no cached refs for {device}; run `phonecut tree` first"))?;
-    if refs.is_empty() {
-        bail!("no cached refs for {device}; run `phonecut tree` first");
-    }
+    let refs = match refs::store_to_refs(&device, &store) {
+        Some(refs) if !refs.is_empty() => refs,
+        _ => {
+            return fail_json(
+                json,
+                &format!("no cached refs for {device}; run `phonecut tree` first"),
+            )
+        }
+    };
     tools.load_refs(&device, &refs);
     let result = call_tool(
         &tools,
@@ -225,12 +289,12 @@ pub async fn cmd_type(device: Option<&str>, ref_id: u32, text: &str, submit: boo
         json!({"device_id": device, "ref_id": ref_id, "text": text, "submit": submit}),
     )
     .await?;
-    print_text(&result)
+    emit_result(&result, json)
 }
 
-pub async fn cmd_app(device: Option<&str>, action: AppActionCmd) -> Result<()> {
+pub async fn cmd_app(device: Option<&str>, action: AppActionCmd, json: bool) -> Result<()> {
     let tools = ToolExecutor::new(Config::from_env()?);
-    let device = resolve_device(&tools, device).await?;
+    let device = resolved_device(&tools, device, json).await?;
     let (action, target) = match action {
         AppActionCmd::Launch { target } => ("launch", target),
         AppActionCmd::Stop { target } => ("stop", target),
@@ -243,7 +307,7 @@ pub async fn cmd_app(device: Option<&str>, action: AppActionCmd) -> Result<()> {
         json!({"device_id": device, "action": action, "target": target}),
     )
     .await?;
-    print_text(&result)
+    emit_result(&result, json)
 }
 
 pub async fn cmd_screenshot(
@@ -251,9 +315,11 @@ pub async fn cmd_screenshot(
     output: Option<PathBuf>,
     max_dimension: u32,
     annotate_refs: bool,
+    json: bool,
 ) -> Result<()> {
+    reject_json_for_binary(json, "screenshot")?;
     let tools = ToolExecutor::new(Config::from_env()?);
-    let device = resolve_device(&tools, device).await?;
+    let device = resolved_device(&tools, device, json).await?;
     let result = call_tool(
         &tools,
         "mobile_screenshot",
@@ -301,9 +367,10 @@ pub async fn cmd_logs(
     package: Option<&str>,
     level: &str,
     tail: usize,
+    json: bool,
 ) -> Result<()> {
     let tools = ToolExecutor::new(Config::from_env()?);
-    let device = resolve_device(&tools, device).await?;
+    let device = resolved_device(&tools, device, json).await?;
     let result = call_tool(
         &tools,
         "mobile_get_logs",
@@ -315,7 +382,7 @@ pub async fn cmd_logs(
         }),
     )
     .await?;
-    print_text(&result)
+    emit_result(&result, json)
 }
 
 async fn call_tool(tools: &ToolExecutor, name: &str, args: Value) -> Result<ToolResult> {
@@ -353,6 +420,16 @@ async fn resolve_device(tools: &ToolExecutor, explicit: Option<&str>) -> Result<
                 .collect::<Vec<_>>()
                 .join(", ");
             bail!("multiple devices connected ({ids}); pass --device <id>")
+        }
+    }
+}
+
+async fn resolved_device(tools: &ToolExecutor, device: Option<&str>, json: bool) -> Result<String> {
+    match resolve_device(tools, device).await {
+        Ok(device) => Ok(device),
+        Err(err) => {
+            fail_json(json, &format!("{err:#}"))?;
+            unreachable!("fail_json always returns Err")
         }
     }
 }
