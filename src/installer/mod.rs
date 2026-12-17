@@ -139,9 +139,7 @@ fn prepare_target(spec: TargetSpec) -> anyhow::Result<PreparedTarget> {
         }
     }
 
-    let existing_entry = root
-        .get(spec.root_key)
-        .and_then(|r| r.get("phonecut"));
+    let existing_entry = root.get(spec.root_key).and_then(|r| r.get("phonecut"));
     if existing_entry == Some(&spec.desired_entry) {
         return Ok(PreparedTarget {
             spec,
@@ -154,9 +152,13 @@ fn prepare_target(spec: TargetSpec) -> anyhow::Result<PreparedTarget> {
     let inner = root
         .entry(spec.root_key.to_string())
         .or_insert_with(|| Value::Object(Map::new()));
-    let inner_obj = inner
-        .as_object_mut()
-        .ok_or_else(|| anyhow::anyhow!("expected '{}' to be a JSON object in {}", spec.root_key, path.display()))?;
+    let inner_obj = inner.as_object_mut().ok_or_else(|| {
+        anyhow::anyhow!(
+            "expected '{}' to be a JSON object in {}",
+            spec.root_key,
+            path.display()
+        )
+    })?;
     inner_obj.insert("phonecut".to_string(), spec.desired_entry.clone());
 
     let content = serde_json::to_string_pretty(&Value::Object(root))
@@ -189,9 +191,8 @@ fn write_atomic_new(path: &Path, content: &str) -> anyhow::Result<()> {
     let tmp = temp_path_for(path);
     let result = (|| {
         write_file(&tmp, content, true)?;
-        fs::rename(&tmp, path).with_context(|| {
-            format!("failed to rename {} to {}", tmp.display(), path.display())
-        })?;
+        fs::rename(&tmp, path)
+            .with_context(|| format!("failed to rename {} to {}", tmp.display(), path.display()))?;
         Ok(())
     })();
     if result.is_err() {
@@ -200,7 +201,11 @@ fn write_atomic_new(path: &Path, content: &str) -> anyhow::Result<()> {
     result
 }
 
-fn write_atomic_existing(path: &Path, content: &str, perms: &fs::Permissions) -> anyhow::Result<()> {
+fn write_atomic_existing(
+    path: &Path,
+    content: &str,
+    perms: &fs::Permissions,
+) -> anyhow::Result<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)
             .with_context(|| format!("failed to create directory {}", parent.display()))?;
@@ -210,9 +215,8 @@ fn write_atomic_existing(path: &Path, content: &str, perms: &fs::Permissions) ->
         write_file(&tmp, content, false)?;
         fs::set_permissions(&tmp, perms.clone())
             .with_context(|| format!("failed to set permissions on {}", tmp.display()))?;
-        fs::rename(&tmp, path).with_context(|| {
-            format!("failed to rename {} to {}", tmp.display(), path.display())
-        })?;
+        fs::rename(&tmp, path)
+            .with_context(|| format!("failed to rename {} to {}", tmp.display(), path.display()))?;
         Ok(())
     })();
     if result.is_err() {
@@ -238,7 +242,7 @@ fn write_file(path: &Path, content: &str, _new_file: bool) -> anyhow::Result<()>
             .with_context(|| format!("failed to write {}", path.display()))?;
         f.sync_all()
             .with_context(|| format!("failed to sync {}", path.display()))?;
-        return Ok(());
+        Ok(())
     }
     #[cfg(not(unix))]
     {
@@ -409,10 +413,8 @@ mod tests {
         let first = install_all(home.path(), binary).unwrap();
         assert!(first.iter().all(|o| o.status == InstallStatus::Created));
 
-        let bytes_after_first: Vec<Vec<u8>> = first
-            .iter()
-            .map(|o| fs::read(&o.path).unwrap())
-            .collect();
+        let bytes_after_first: Vec<Vec<u8>> =
+            first.iter().map(|o| fs::read(&o.path).unwrap()).collect();
 
         let second = install_all(home.path(), binary).unwrap();
         assert_eq!(second.len(), 3);
@@ -420,7 +422,12 @@ mod tests {
 
         for (outcome, before) in second.iter().zip(bytes_after_first.iter()) {
             let after = fs::read(&outcome.path).unwrap();
-            assert_eq!(&after, before, "bytes changed for {}", outcome.path.display());
+            assert_eq!(
+                &after,
+                before,
+                "bytes changed for {}",
+                outcome.path.display()
+            );
         }
     }
 
@@ -436,7 +443,10 @@ mod tests {
 
         let err = install_all(home.path(), binary).unwrap_err();
         let msg = format!("{err:#}");
-        assert!(msg.contains(".claude.json"), "error should name path: {msg}");
+        assert!(
+            msg.contains(".claude.json"),
+            "error should name path: {msg}"
+        );
 
         assert!(!path(home.path(), ".config/opencode/opencode.json").exists());
         assert!(!path(home.path(), ".cursor/mcp.json").exists());

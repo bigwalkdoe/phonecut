@@ -19,6 +19,12 @@ pub struct IosDriver {
     idb: PathBuf,
 }
 
+impl Default for IosDriver {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl IosDriver {
     pub fn new() -> Self {
         Self {
@@ -115,12 +121,12 @@ pub fn parse_simctl_devices(output: &str) -> Result<Vec<DeviceInfo>> {
             if identifier.trim().is_empty() {
                 continue;
             }
-            let name = first_string(entry, &["devicename", "name"])
-                .unwrap_or_else(|| identifier.clone());
+            let name =
+                first_string(entry, &["devicename", "name"]).unwrap_or_else(|| identifier.clone());
             let state = first_string(entry, &["state", "availability"])
                 .unwrap_or_else(|| "booted".to_string());
-            let os_version = first_string(entry, &["ios", "runtimeVersion", "os_version"])
-                .unwrap_or_default();
+            let os_version =
+                first_string(entry, &["ios", "runtimeVersion", "os_version"]).unwrap_or_default();
             parsed.push(DeviceInfo {
                 device_id: identifier,
                 platform: crate::driver::Platform::Ios,
@@ -133,10 +139,7 @@ pub fn parse_simctl_devices(output: &str) -> Result<Vec<DeviceInfo>> {
     Ok(parsed)
 }
 
-fn first_string(
-    map: &serde_json::Map<String, serde_json::Value>,
-    keys: &[&str],
-) -> Option<String> {
+fn first_string(map: &serde_json::Map<String, serde_json::Value>, keys: &[&str]) -> Option<String> {
     keys.iter()
         .filter_map(|key| match map.get(*key) {
             Some(serde_json::Value::String(text)) => Some(text.clone()),
@@ -150,12 +153,13 @@ fn first_string(
 /// Derive the foreground app from the dump root when it carries an
 /// identifiable bundle identifier; otherwise return an empty string.
 pub(crate) fn ios_foreground(root: &RawUiNode) -> String {
-    for candidate in [&root.resource_id, &root.text, &root.content_desc] {
-        if let Some(value) = candidate {
-            let value = value.trim();
-            if looks_like_bundle(value) {
-                return value.to_string();
-            }
+    for value in [&root.resource_id, &root.text, &root.content_desc]
+        .into_iter()
+        .flatten()
+    {
+        let value = value.trim();
+        if looks_like_bundle(value) {
+            return value.to_string();
         }
     }
     String::new()
@@ -237,8 +241,11 @@ impl DeviceDriver for IosDriver {
             )
             .await?;
         } else {
-            self.run_string(&self.idb, &["ui", "tap", "--udid", device_id, x.as_str(), y.as_str()])
-                .await?;
+            self.run_string(
+                &self.idb,
+                &["ui", "tap", "--udid", device_id, x.as_str(), y.as_str()],
+            )
+            .await?;
         }
         Ok(())
     }
@@ -294,9 +301,10 @@ impl DeviceDriver for IosDriver {
     ) -> Result<String> {
         match action {
             AppAction::Launch => self.run_simctl_string(&["launch", device_id, target]).await,
-            AppAction::Stop => self
-                .run_simctl_string(&["terminate", device_id, target])
-                .await,
+            AppAction::Stop => {
+                self.run_simctl_string(&["terminate", device_id, target])
+                    .await
+            }
             AppAction::ClearData => {
                 let bundle = self
                     .run_simctl_string(&["get_app_container", device_id, target, "app"])
@@ -311,9 +319,10 @@ impl DeviceDriver for IosDriver {
                 self.run_simctl_string(&["install", device_id, bundle])
                     .await
             }
-            AppAction::OpenDeeplink => self
-                .run_simctl_string(&["openurl", device_id, target])
-                .await,
+            AppAction::OpenDeeplink => {
+                self.run_simctl_string(&["openurl", device_id, target])
+                    .await
+            }
         }
     }
 
@@ -339,7 +348,7 @@ impl DeviceDriver for IosDriver {
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicU32, Ordering};
 
     use super::*;
@@ -409,10 +418,8 @@ mod tests {
     impl FakeTools {
         fn new(screenshot: &[u8]) -> Self {
             let n = COUNTER.fetch_add(1, Ordering::Relaxed);
-            let dir = std::env::temp_dir().join(format!(
-                "phonecut-fake-ios-{}-{n}",
-                std::process::id()
-            ));
+            let dir =
+                std::env::temp_dir().join(format!("phonecut-fake-ios-{}-{n}", std::process::id()));
             let _ = std::fs::remove_dir_all(&dir);
             std::fs::create_dir_all(&dir).unwrap();
 
@@ -468,7 +475,7 @@ esac
 "#;
             write_executable(
                 &simctl,
-                &simctl_script,
+                simctl_script,
                 &[
                     ("__SIMCTL_LOG__", &simctl_log),
                     ("__DEVICES__", &devices_path),
@@ -506,7 +513,7 @@ esac
 "#;
             write_executable(
                 &idb,
-                &idb_script,
+                idb_script,
                 &[("__IDB_LOG__", &idb_log), ("__TREE__", &tree_path)],
             )
             .unwrap();
@@ -531,7 +538,7 @@ esac
     }
 
     fn write_executable(
-        path: &PathBuf,
+        path: &Path,
         template: &str,
         replacements: &[(&str, &PathBuf)],
     ) -> std::io::Result<()> {
@@ -612,12 +619,15 @@ esac
 
         assert_eq!(foreground, "com.example.app");
         assert_eq!(root.class_name, "window");
-        assert_eq!(root.bounds, Rect {
-            x1: 0,
-            y1: 0,
-            x2: 390,
-            y2: 844,
-        });
+        assert_eq!(
+            root.bounds,
+            Rect {
+                x1: 0,
+                y1: 0,
+                x2: 390,
+                y2: 844,
+            }
+        );
         assert_eq!(root.children.len(), 1);
         let child = &root.children[0];
         assert_eq!(child.class_name, "button");
@@ -634,9 +644,10 @@ esac
         .unwrap();
         assert_eq!(ios_foreground(&root), "com.example.app");
 
-        let root =
-            parse_idb_json(r#"{"title": "Settings", "frame": {"x": 0, "y": 0, "width": 10, "height": 10}}"#)
-                .unwrap();
+        let root = parse_idb_json(
+            r#"{"title": "Settings", "frame": {"x": 0, "y": 0, "width": 10, "height": 10}}"#,
+        )
+        .unwrap();
         assert_eq!(ios_foreground(&root), "");
     }
 
@@ -655,7 +666,10 @@ esac
     async fn input_text_submits_with_return() {
         let fake = FakeTools::new(&png(320, 200));
         let driver = IosDriver::with_tools(fake.simctl.clone(), fake.idb.clone());
-        driver.input_text("SIMULATOR", "hello world", false).await.unwrap();
+        driver
+            .input_text("SIMULATOR", "hello world", false)
+            .await
+            .unwrap();
         driver.input_text("SIMULATOR", "x", true).await.unwrap();
         let log = fake.logged("idb");
         assert!(log.contains("ui text --udid SIMULATOR hello world"));
@@ -676,9 +690,18 @@ esac
     async fn press_key_maps_key_names() {
         let fake = FakeTools::new(&png(320, 200));
         let driver = IosDriver::with_tools(fake.simctl.clone(), fake.idb.clone());
-        driver.press_key("SIMULATOR", DeviceKey::Back).await.unwrap();
-        driver.press_key("SIMULATOR", DeviceKey::Home).await.unwrap();
-        driver.press_key("SIMULATOR", DeviceKey::Enter).await.unwrap();
+        driver
+            .press_key("SIMULATOR", DeviceKey::Back)
+            .await
+            .unwrap();
+        driver
+            .press_key("SIMULATOR", DeviceKey::Home)
+            .await
+            .unwrap();
+        driver
+            .press_key("SIMULATOR", DeviceKey::Enter)
+            .await
+            .unwrap();
         let log = fake.logged("idb");
         assert!(log.contains("ui key --udid SIMULATOR back"));
         assert!(log.contains("ui key --udid SIMULATOR home"));
@@ -731,7 +754,10 @@ esac
         let screenshot = png(64, 48);
         let fake = FakeTools::new(&screenshot);
         let driver = IosDriver::with_tools(fake.simctl.clone(), fake.idb.clone());
-        assert_eq!(driver.screenshot_png("SIMULATOR").await.unwrap(), screenshot);
+        assert_eq!(
+            driver.screenshot_png("SIMULATOR").await.unwrap(),
+            screenshot
+        );
         assert!(fake
             .logged("simctl")
             .contains("io SIMULATOR screenshot --type=png -"));

@@ -114,7 +114,9 @@ async fn run() -> Result<()> {
 fn init_tracing() {
     let _ = tracing_subscriber::fmt()
         .with_writer(std::io::stderr)
-        .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("warn")))
+        .with_env_filter(
+            EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("warn")),
+        )
         .try_init();
 }
 
@@ -223,9 +225,8 @@ async fn cmd_tap(device: Option<&str>, ref_id: u32) -> Result<()> {
     let device = resolve_device(&tools, device).await?;
     let path = cache_path()?;
     let store = load_store(&path)?;
-    let refs = store_to_refs(&device, &store).ok_or_else(|| {
-        anyhow!("no cached refs for {device}; run `phonecut tree` first")
-    })?;
+    let refs = store_to_refs(&device, &store)
+        .ok_or_else(|| anyhow!("no cached refs for {device}; run `phonecut tree` first"))?;
     if refs.is_empty() {
         bail!("no cached refs for {device}; run `phonecut tree` first");
     }
@@ -239,19 +240,13 @@ async fn cmd_tap(device: Option<&str>, ref_id: u32) -> Result<()> {
     print_text(&result)
 }
 
-async fn cmd_type(
-    device: Option<&str>,
-    ref_id: u32,
-    text: &str,
-    submit: bool,
-) -> Result<()> {
+async fn cmd_type(device: Option<&str>, ref_id: u32, text: &str, submit: bool) -> Result<()> {
     let tools = Tools::new(Config::from_env()?);
     let device = resolve_device(&tools, device).await?;
     let path = cache_path()?;
     let store = load_store(&path)?;
-    let refs = store_to_refs(&device, &store).ok_or_else(|| {
-        anyhow!("no cached refs for {device}; run `phonecut tree` first")
-    })?;
+    let refs = store_to_refs(&device, &store)
+        .ok_or_else(|| anyhow!("no cached refs for {device}; run `phonecut tree` first"))?;
     if refs.is_empty() {
         bail!("no cached refs for {device}; run `phonecut tree` first");
     }
@@ -308,7 +303,9 @@ async fn cmd_screenshot(
         .content
         .iter()
         .find_map(|content| match content {
-            ToolContent::Image { data, mime_type } if mime_type == "image/png" => Some(data.as_str()),
+            ToolContent::Image { data, mime_type } if mime_type == "image/png" => {
+                Some(data.as_str())
+            }
             _ => None,
         })
         .ok_or_else(|| anyhow!("screenshot did not return a PNG image"))?;
@@ -475,8 +472,7 @@ fn save_store(path: &Path, store: &RefStore) -> Result<()> {
         .unwrap_or_else(|| "refs.json".to_string());
     let tmp = path.with_file_name(format!(".{file_name}.tmp.{}", process::id()));
     let encoded = serde_json::to_string_pretty(store)?;
-    fs::write(&tmp, encoded)
-        .with_context(|| format!("writing cache {}", tmp.display()))?;
+    fs::write(&tmp, encoded).with_context(|| format!("writing cache {}", tmp.display()))?;
     fs::rename(&tmp, path).with_context(|| format!("replacing cache {}", path.display()))
 }
 
@@ -530,8 +526,8 @@ fn directories_home() -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::{AppActionCmd, Cli, Commands};
-use clap::Parser;
-use std::path::PathBuf;
+    use clap::Parser;
+    use std::path::PathBuf;
 
     #[test]
     fn cli_parses_all_subcommands() {
@@ -540,7 +536,9 @@ use std::path::PathBuf;
             Commands::Serve
         );
         assert_eq!(
-            Cli::try_parse_from(["phonecut", "install"]).unwrap().command,
+            Cli::try_parse_from(["phonecut", "install"])
+                .unwrap()
+                .command,
             Commands::Install
         );
         assert_eq!(
@@ -548,7 +546,9 @@ use std::path::PathBuf;
             Commands::Doctor
         );
         assert_eq!(
-            Cli::try_parse_from(["phonecut", "devices"]).unwrap().command,
+            Cli::try_parse_from(["phonecut", "devices"])
+                .unwrap()
+                .command,
             Commands::Devices
         );
         assert_eq!(
@@ -558,7 +558,9 @@ use std::path::PathBuf;
             }
         );
         assert_eq!(
-            Cli::try_parse_from(["phonecut", "tap", "3"]).unwrap().command,
+            Cli::try_parse_from(["phonecut", "tap", "3"])
+                .unwrap()
+                .command,
             Commands::Tap { ref_id: 3 }
         );
         assert_eq!(
@@ -605,11 +607,11 @@ use std::path::PathBuf;
 
     #[test]
     fn cli_accepts_global_device_before_and_after_subcommand() {
-        let before = Cli::try_parse_from(["phonecut", "--device", "emulator-5554", "tap", "3"])
-            .unwrap();
+        let before =
+            Cli::try_parse_from(["phonecut", "--device", "emulator-5554", "tap", "3"]).unwrap();
         assert_eq!(before.device.as_deref(), Some("emulator-5554"));
-        let after = Cli::try_parse_from(["phonecut", "tap", "3", "--device", "emulator-5554"])
-            .unwrap();
+        let after =
+            Cli::try_parse_from(["phonecut", "tap", "3", "--device", "emulator-5554"]).unwrap();
         assert_eq!(after.device.as_deref(), Some("emulator-5554"));
     }
 

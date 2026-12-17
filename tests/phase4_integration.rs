@@ -194,7 +194,10 @@ async fn serve_stdio_end_to_end_with_fake_adb_and_simctl() {
         .await
         .expect("phonecut serve timed out")
         .expect("wait child");
-    assert!(status.success(), "serve should exit success, stderr: {_stderr_text}");
+    assert!(
+        status.success(),
+        "serve should exit success, stderr: {_stderr_text}"
+    );
 
     // All stdout lines must parse as JSON and be single-line JSON objects.
     let mut responses: Vec<Value> = Vec::new();
@@ -206,7 +209,11 @@ async fn serve_stdio_end_to_end_with_fake_adb_and_simctl() {
     }
 
     // Exactly 7 responses (notification has no response).
-    assert_eq!(responses.len(), 7, "expected 7 responses, got: {responses:?}");
+    assert_eq!(
+        responses.len(),
+        7,
+        "expected 7 responses, got: {responses:?}"
+    );
 
     // Map by id, no error keys.
     let mut by_id: std::collections::BTreeMap<i64, Value> = std::collections::BTreeMap::new();
@@ -220,7 +227,9 @@ async fn serve_stdio_end_to_end_with_fake_adb_and_simctl() {
     }
 
     // id 2: tools/list has 8 exact names.
-    let tools = by_id[&2]["result"]["tools"].as_array().expect("tools array");
+    let tools = by_id[&2]["result"]["tools"]
+        .as_array()
+        .expect("tools array");
     let mut names: Vec<String> = tools
         .iter()
         .map(|t| t["name"].as_str().unwrap().to_string())
@@ -245,11 +254,15 @@ async fn serve_stdio_end_to_end_with_fake_adb_and_simctl() {
         .expect("devices text");
     let devices: Vec<Value> = serde_json::from_str(devices_text).expect("devices json array");
     assert!(
-        devices.iter().any(|d| d["device_id"] == "emulator-5554" && d["platform"] == "android"),
+        devices
+            .iter()
+            .any(|d| d["device_id"] == "emulator-5554" && d["platform"] == "android"),
         "missing android device: {devices_text}"
     );
     assert!(
-        devices.iter().any(|d| d["device_id"] == IOS_UUID && d["platform"] == "ios"),
+        devices
+            .iter()
+            .any(|d| d["device_id"] == IOS_UUID && d["platform"] == "ios"),
         "missing ios device: {devices_text}"
     );
 
@@ -274,10 +287,19 @@ async fn serve_stdio_end_to_end_with_fake_adb_and_simctl() {
         .decode(b64)
         .expect("valid base64");
     let img = image::load_from_memory(&png_bytes).expect("valid png");
-    assert_eq!(img.dimensions(), (200, 150), "screenshot should be resized to 200x150");
+    assert_eq!(
+        img.dimensions(),
+        (200, 150),
+        "screenshot should be resized to 200x150"
+    );
 
     // id 6: success and adb.log contains tap 200 150 (center of [100,100][300,200]).
-    assert_ne!(by_id[&6]["result"]["isError"], json!(true), "tap should succeed: {}", by_id[&6]);
+    assert_ne!(
+        by_id[&6]["result"]["isError"],
+        json!(true),
+        "tap should succeed: {}",
+        by_id[&6]
+    );
     let adb_log_text = std::fs::read_to_string(&adb_log).expect("adb.log readable");
     assert!(
         adb_log_text.contains("input tap 200 150"),
@@ -285,7 +307,11 @@ async fn serve_stdio_end_to_end_with_fake_adb_and_simctl() {
     );
 
     // id 7: isError true and adb.log does NOT contain monkey -p com.denied.
-    assert_eq!(by_id[&7]["result"]["isError"], json!(true), "denied launch should be isError");
+    assert_eq!(
+        by_id[&7]["result"]["isError"],
+        json!(true),
+        "denied launch should be isError"
+    );
     assert!(
         !adb_log_text.contains("monkey -p com.denied"),
         "denied target must not be launched: {adb_log_text}"

@@ -59,9 +59,7 @@ impl RefCache {
 
     /// Remove all refs for `device_id` and return how many were removed.
     pub fn clear_device(&self, device_id: &str) -> usize {
-        self.guard()
-            .remove(device_id)
-            .map_or(0, |map| map.len())
+        self.guard().remove(device_id).map_or(0, |map| map.len())
     }
 
     pub fn clear(&self) {
@@ -69,9 +67,7 @@ impl RefCache {
     }
 
     pub fn device_len(&self, device_id: &str) -> usize {
-        self.guard()
-            .get(device_id)
-            .map_or(0, |map| map.len())
+        self.guard().get(device_id).map_or(0, |map| map.len())
     }
 
     /// Return a snapshot of all refs for `device_id`, sorted ascending by ref id.
@@ -229,7 +225,11 @@ mod tests {
         cache.insert_one("d", 1, rect(1, 1, 2, 2));
         cache.insert_one("d", 2, rect(2, 2, 3, 3));
         assert_eq!(
-            cache.refs("d").iter().map(|(id, _)| *id).collect::<Vec<_>>(),
+            cache
+                .refs("d")
+                .iter()
+                .map(|(id, _)| *id)
+                .collect::<Vec<_>>(),
             vec![1, 2, 3]
         );
         assert_eq!(cache.refs("d")[0].1, rect(1, 1, 2, 2));
