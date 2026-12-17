@@ -1,9 +1,9 @@
-# `tapmcp` — Master Engineering & Architecture Blueprint
+# `phonecut` — Master Engineering & Architecture Blueprint
 
 ## 1. Overview & Product Vision
-`tapmcp` is a fast, zero-dependency, single-binary **Model Context Protocol (MCP) server** written in Rust that enables AI coding agents (OpenCode, Cursor, Claude Code) to inspect, drive, and debug **Android devices/emulators** and **iOS Simulators**.
+`phonecut` is a fast, zero-dependency, single-binary **Model Context Protocol (MCP) server** written in Rust that enables AI coding agents (OpenCode, Cursor, Claude Code) to inspect, drive, and debug **Android devices/emulators** and **iOS Simulators**.
 
-Instead of relying on slow, token-expensive raw screenshot loops, `tapmcp` dumps native accessibility hierarchies (`uiautomator` on Android, `idb` on iOS), prunes non-interactive layout bloat by ~85%, assigns deterministic numeric `[ref_id]` aliases to interactive elements, and executes sub-second actions.
+Instead of relying on slow, token-expensive raw screenshot loops, `phonecut` dumps native accessibility hierarchies (`uiautomator` on Android, `idb` on iOS), prunes non-interactive layout bloat by ~85%, assigns deterministic numeric `[ref_id]` aliases to interactive elements, and executes sub-second actions.
 
 ---
 
@@ -11,7 +11,7 @@ Instead of relying on slow, token-expensive raw screenshot loops, `tapmcp` dumps
 * **Language:** Rust (Edition 2021, MSRV 1.80+)
 * **Async Runtime:** `tokio` (`full` features) for async subprocess execution (`adb`, `xcrun`, `idb`) and stdio JSON-RPC transport.
 * **MCP Transport & Protocol:** `rmcp` (official Rust MCP SDK) or lightweight custom `serde_json` JSON-RPC 2.0 over `tokio::io::{stdin, stdout}` (prefer `rmcp` if available, fallback to clean JSON-RPC 2.0 `stdio` handler with `schemars` for tool schemas).
-* **CLI Framework:** `clap` (`derive` feature) for `tapmcp serve`, `tapmcp install`, and `tapmcp doctor`.
+* **CLI Framework:** `clap` (`derive` feature) for `phonecut serve`, `phonecut install`, and `phonecut doctor`.
 * **XML Parsing:** `quick-xml` for zero-allocation, high-speed parsing of Android `uiautomator` dumps.
 * **Image Processing (Set-of-Mark):** `image` + `imageproc` + `ab_glyph` (with an embedded minimal TTF font via `include_bytes!`) for downscaling screenshots and drawing `[ref_id]` bounding boxes.
 * **Error Handling & Logging:** `anyhow`, `thiserror`, and `tracing` (configured strictly to write to `stderr` so `stdout` remains clean for MCP JSON-RPC frames).
@@ -20,7 +20,7 @@ Instead of relying on slow, token-expensive raw screenshot loops, `tapmcp` dumps
 
 ## 3. Repository & Module Structure
 ```text
-tapmcp/
+phonecut/
 ├── Cargo.toml
 ├── SPEC.md
 ├── assets/
