@@ -1,5 +1,6 @@
 pub mod commands;
 pub mod completions;
+pub mod config_cmd;
 pub mod output;
 
 use anyhow::Result;
@@ -32,6 +33,10 @@ enum Commands {
     Key {
         #[arg(value_enum)]
         key: KeyName,
+    },
+    Config {
+        #[command(subcommand)]
+        command: ConfigCmd,
     },
     Tree {
         #[arg(long)]
@@ -123,6 +128,12 @@ impl KeyName {
     }
 }
 
+#[derive(Debug, PartialEq, Subcommand)]
+pub enum ConfigCmd {
+    Show,
+    Validate,
+}
+
 pub async fn run() -> Result<()> {
     let Cli { device, command } = Cli::parse();
     match command {
@@ -133,6 +144,7 @@ pub async fn run() -> Result<()> {
         Commands::Completions { shell } => commands::cmd_completions(shell).await,
         Commands::Swipe { direction } => commands::cmd_swipe(device.as_deref(), direction).await,
         Commands::Key { key } => commands::cmd_key(device.as_deref(), key).await,
+        Commands::Config { command } => commands::cmd_config(command).await,
         Commands::Tree {
             include_non_interactive,
         } => commands::cmd_tree(device.as_deref(), include_non_interactive).await,
@@ -158,7 +170,7 @@ pub async fn run() -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{AppActionCmd, Cli, Commands, KeyName, Shell, SwipeDir};
+    use super::{AppActionCmd, Cli, Commands, ConfigCmd, KeyName, Shell, SwipeDir};
     use clap::Parser;
     use std::path::PathBuf;
 
@@ -290,5 +302,25 @@ mod tests {
         assert_eq!(KeyName::Back.as_arg(), "back");
         assert_eq!(KeyName::Home.as_arg(), "home");
         assert_eq!(KeyName::Enter.as_arg(), "enter");
+    }
+
+    #[test]
+    fn cli_parses_config_subcommands() {
+        assert_eq!(
+            Cli::try_parse_from(["phonecut", "config", "show"])
+                .unwrap()
+                .command,
+            Commands::Config {
+                command: ConfigCmd::Show
+            }
+        );
+        assert_eq!(
+            Cli::try_parse_from(["phonecut", "config", "validate"])
+                .unwrap()
+                .command,
+            Commands::Config {
+                command: ConfigCmd::Validate
+            }
+        );
     }
 }

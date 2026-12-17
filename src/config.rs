@@ -34,18 +34,35 @@ impl Config {
         Self::from_env()
     }
 
-    pub(crate) fn load_from(
+    /// Load the effective config and the path it came from (`None` for
+    /// built-in defaults).
+    pub fn load_with_source() -> anyhow::Result<(Self, Option<PathBuf>)> {
+        let cwd = std::env::current_dir().context("failed to determine current directory")?;
+        let config_dir = dirs::config_dir();
+        Self::load_from_with_source(&cwd, config_dir.as_deref(), |key| std::env::var(key).ok())
+    }
+
+    pub(crate) fn load_from_with_source(
         cwd: &Path,
         config_dir: Option<&Path>,
         lookup: impl Fn(&str) -> Option<String>,
-    ) -> anyhow::Result<Self> {
+    ) -> anyhow::Result<(Self, Option<PathBuf>)> {
         let path = resolve_config_path(cwd, config_dir, &lookup);
+        let source = path.clone().filter(|path| path.exists());
         let mut config = match path {
             Some(path) if path.exists() => Self::load_from_path(&path)?,
             _ => Self::default(),
         };
         apply_env_overrides(&mut config, &lookup)?;
-        Ok(config)
+        Ok((config, source))
+    }
+
+    pub(crate) fn load_from(
+        cwd: &Path,
+        config_dir: Option<&Path>,
+        lookup: impl Fn(&str) -> Option<String>,
+    ) -> anyhow::Result<Self> {
+        Ok(Self::load_from_with_source(cwd, config_dir, lookup)?.0)
     }
 
     pub fn load_from_path(path: &Path) -> anyhow::Result<Self> {
@@ -78,6 +95,13 @@ impl Config {
 
     pub fn check_target(&self, _action: AppAction, target: &str) -> anyhow::Result<()> {
         self.check_package(target)
+    }
+
+    pub fn validate(&self) -> anyhow::Result<()> {
+        for pattern in self.allow_packages.iter().chain(self.deny_packages.iter()) {
+            Glob::new(pattern).with_context(|| format!("invalid glob pattern {pattern:?}"))?;
+        }
+        Ok(())
     }
 }
 
@@ -418,5 +442,51 @@ mod tests {
             ..Config::default()
         };
         assert!(c.is_allowed(AppAction::Launch, "com.any.app").is_err());
+    }
+
+    #[test]
+    fn validate_compiles_all_package_globs() {
+        let ok = Config {
+            allow_packages: vec!["com.example.*".into()],
+            deny_packages: vec!["com.app?".into()],
+            ..Config::default()
+        };
+        assert!(ok.validate().is_ok());
+
+        let bad = Config {
+            deny_packages: vec!["[unclosed".into()],
+            ..Config::default()
+        };
+        let err = bad.validate().unwrap_err();
+        assert!(format!("{err:#}").contains("[unclosed"));
+    }
+
+    #[test]
+    fn load_with_source_reports_resolved_path() {
+        let root = tempfile::tempdir().unwrap();
+        let project = root.path().join("project");
+        std::fs::create_dir_all(&project).unwrap();
+        std::fs::write(project.join(".phonecut.json"), r#"{"settle_ms":111}"#).unwrap();
+
+        let (config, source) = Config::load_from_with_source(&project, None, |_| None).unwrap();
+        assert_eq!(config.settle_ms, 111);
+        assert_eq!(source, Some(project.join(".phonecut.json")));
+    }
+
+    #[test]
+    fn load_with_source_returns_none_for_defaults() {
+        let empty = tempfile::tempdir().unwrap();
+        let (config, source) = Config::load_from_with_source(empty.path(), None, |_| None).unwrap();
+        assert_eq!(config.settle_ms, 400);
+        assert_eq!(source, None);
+    }
+
+    #[test]
+    fn load_with_source_reports_malformed_json() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::write(root.path().join(".phonecut.json"), "{ not json").unwrap();
+
+        let err = Config::load_from_with_source(root.path(), None, |_| None).unwrap_err();
+        assert!(format!("{err:#}").contains(".phonecut.json"));
     }
 }

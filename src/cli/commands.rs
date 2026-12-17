@@ -12,8 +12,10 @@ use std::path::{Path, PathBuf};
 use std::process;
 use tracing_subscriber::EnvFilter;
 
+use super::config_cmd;
 use super::output::{error_text, print_text};
 use super::AppActionCmd;
+use super::ConfigCmd;
 use super::KeyName;
 use super::Shell;
 use super::SwipeDir;
@@ -136,6 +138,17 @@ pub async fn cmd_key(device: Option<&str>, key: KeyName) -> Result<()> {
     )
     .await?;
     print_text(&result)
+}
+
+pub async fn cmd_config(command: ConfigCmd) -> Result<()> {
+    let (config, source) = Config::load_with_source()?;
+    match command {
+        ConfigCmd::Show => {
+            config_cmd::show(&config, source.as_ref());
+            Ok(())
+        }
+        ConfigCmd::Validate => config_cmd::validate(&config),
+    }
 }
 
 pub async fn cmd_tree(device: Option<&str>, include_non_interactive: bool) -> Result<()> {
