@@ -15,13 +15,15 @@ use image::GenericImageView;
 #[derive(Debug, Clone)]
 pub struct IosDriver {
     simctl: PathBuf,
+    simctl_prefix: Vec<String>,
     idb: PathBuf,
 }
 
 impl IosDriver {
     pub fn new() -> Self {
         Self {
-            simctl: PathBuf::from("simctl"),
+            simctl: PathBuf::from("xcrun"),
+            simctl_prefix: vec!["simctl".to_string()],
             idb: PathBuf::from("idb"),
         }
     }
@@ -29,6 +31,7 @@ impl IosDriver {
     pub fn with_tools(simctl: impl Into<PathBuf>, idb: impl Into<PathBuf>) -> Self {
         Self {
             simctl: simctl.into(),
+            simctl_prefix: Vec::new(),
             idb: idb.into(),
         }
     }
@@ -67,6 +70,18 @@ impl IosDriver {
             );
         }
         Ok(output.stdout)
+    }
+
+    async fn run_simctl_string(&self, args: &[&str]) -> Result<String> {
+        let mut full: Vec<&str> = self.simctl_prefix.iter().map(String::as_str).collect();
+        full.extend_from_slice(args);
+        self.run_string(&self.simctl, &full).await
+    }
+
+    async fn run_simctl_bytes(&self, args: &[&str]) -> Result<Vec<u8>> {
+        let mut full: Vec<&str> = self.simctl_prefix.iter().map(String::as_str).collect();
+        full.extend_from_slice(args);
+        self.run_bytes(&self.simctl, &full).await
     }
 }
 
@@ -178,14 +193,14 @@ fn tail_lines(text: &str, tail: usize) -> String {
 impl DeviceDriver for IosDriver {
     async fn list_devices(&self) -> Result<Vec<DeviceInfo>> {
         let output = self
-            .run_string(&self.simctl, &["list", "devices", "booted", "--json"])
+            .run_simctl_string(&["list", "devices", "booted", "--json"])
             .await?;
         parse_simctl_devices(&output)
     }
 
     async fn screen_size(&self, device_id: &str) -> Result<(i32, i32)> {
         let png = self
-            .run_bytes(&self.simctl, &["io", device_id, "screenshot", "--type=png", "-"])
+            .run_simctl_bytes(&["io", device_id, "screenshot", "--type=png", "-"])
             .await?;
         let image = image::load_from_memory(&png).context("decoding simctl screenshot PNG")?;
         let (width, height) = image.dimensions();
@@ -278,39 +293,33 @@ impl DeviceDriver for IosDriver {
         target: &str,
     ) -> Result<String> {
         match action {
-            AppAction::Launch => self.run_string(&self.simctl, &["launch", device_id, target]).await,
+            AppAction::Launch => self.run_simctl_string(&["launch", device_id, target]).await,
             AppAction::Stop => self
-                .run_string(&self.simctl, &["terminate", device_id, target])
+                .run_simctl_string(&["terminate", device_id, target])
                 .await,
             AppAction::ClearData => {
                 let bundle = self
-                    .run_string(
-                        &self.simctl,
-                        &["get_app_container", device_id, target, "app"],
-                    )
+                    .run_simctl_string(&["get_app_container", device_id, target, "app"])
                     .await
                     .context("getting app container for clear_data")?;
                 let bundle = bundle.trim();
                 if bundle.is_empty() {
                     bail!("simctl get_app_container returned an empty path for {target}");
                 }
-                self.run_string(&self.simctl, &["uninstall", device_id, target])
+                self.run_simctl_string(&["uninstall", device_id, target])
                     .await?;
-                self.run_string(&self.simctl, &["install", device_id, bundle])
+                self.run_simctl_string(&["install", device_id, bundle])
                     .await
             }
             AppAction::OpenDeeplink => self
-                .run_string(&self.simctl, &["openurl", device_id, target])
+                .run_simctl_string(&["openurl", device_id, target])
                 .await,
         }
     }
 
     async fn screenshot_png(&self, device_id: &str) -> Result<Vec<u8>> {
-        self.run_bytes(
-            &self.simctl,
-            &["io", device_id, "screenshot", "--type=png", "-"],
-        )
-        .await
+        self.run_simctl_bytes(&["io", device_id, "screenshot", "--type=png", "-"])
+            .await
     }
 
     async fn get_logs(
@@ -321,10 +330,7 @@ impl DeviceDriver for IosDriver {
         tail: usize,
     ) -> Result<String> {
         let raw = self
-            .run_string(
-                &self.simctl,
-                &["spawn", device_id, "log", "show", "--last", "30s"],
-            )
+            .run_simctl_string(&["spawn", device_id, "log", "show", "--last", "30s"])
             .await?;
         let filtered = filter_logs(&raw, level, filter);
         Ok(tail_lines(&filtered, tail))
@@ -777,5 +783,32 @@ esac
         assert!(!tail.contains("D/ActivityManager"));
         assert!(tail.contains("W/NotificationService"));
         assert!(tail.contains("E/AndroidRuntime"));
+    }
+
+    #[tokio::test]
+    async fn new_uses_xcrun_with_simctl_prefix() {
+        let dir = tempfile::tempdir().unwrap();
+        let log_path = dir.path().join("xcrun.log");
+        let devices_path = dir.path().join("devices.json");
+        std::fs::write(&devices_path, DEVICES_JSON).unwrap();
+        let fake_xcrun = dir.path().join("xcrun");
+        let script = format!(
+            "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"{}\"\ncase \"$*\" in\n  \"simctl list devices booted --json\")\n    cat \"{}\"\n    ;;\n  *)\n    printf 'fake xcrun: unimplemented: %s\\n' \"$*\" >&2\n    exit 1\n    ;;\nesac\n",
+            log_path.display(),
+            devices_path.display()
+        );
+        crate::driver::write_executable_script(&fake_xcrun, &script).unwrap();
+
+        let mut driver = IosDriver::new();
+        assert_eq!(driver.simctl, PathBuf::from("xcrun"));
+        assert_eq!(driver.simctl_prefix, vec!["simctl".to_string()]);
+        driver.simctl = fake_xcrun;
+        driver.list_devices().await.unwrap();
+
+        let log = std::fs::read_to_string(&log_path).unwrap();
+        let first_line = log.lines().next().unwrap_or_default();
+        assert_eq!(first_line, "simctl list devices booted --json");
+
+        assert!(IosDriver::with_tools("a", "b").simctl_prefix.is_empty());
     }
 }
