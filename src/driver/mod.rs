@@ -1,6 +1,9 @@
 use serde::{Deserialize, Serialize};
 
 pub mod android;
+pub mod ios;
+
+pub use ios::IosDriver;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "lowercase")]
@@ -103,6 +106,24 @@ impl LogLevel {
             LogLevel::Warn => 2,
             LogLevel::Info => 1,
         }
+    }
+}
+
+/// Compute percentage-based swipe coordinates: 20% → 80% along the axis.
+pub fn sweep_coords(
+    direction: SwipeDirection,
+    width: i32,
+    height: i32,
+) -> (i32, i32, i32, i32) {
+    let x1 = width * 20 / 100;
+    let x2 = width * 80 / 100;
+    let y1 = height * 20 / 100;
+    let y2 = height * 80 / 100;
+    match direction {
+        SwipeDirection::Up => (width / 2, y2, width / 2, y1),
+        SwipeDirection::Down => (width / 2, y1, width / 2, y2),
+        SwipeDirection::Left => (x2, height / 2, x1, height / 2),
+        SwipeDirection::Right => (x1, height / 2, x2, height / 2),
     }
 }
 
