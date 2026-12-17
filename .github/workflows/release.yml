@@ -26,7 +26,8 @@ jobs:
     env:
       CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu-gcc
     steps:
-      - run: curl -sSL https://github.com/bigwalkdoe/phonecut/archive/refs/tags/${{ github.ref_name }}.tar.gz | tar -xz --strip-components=1
+      - uses: actions/checkout@v3
+      - run: git checkout ${{ github.ref_name }}
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
