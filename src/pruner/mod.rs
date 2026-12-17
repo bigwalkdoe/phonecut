@@ -227,50 +227,170 @@ fn stage2_hoist(node: RawUiNode) -> RawUiNode {
     node
 }
 
-pub fn prune_tree(root: RawUiNode, screen_w: i32, screen_h: i32) -> PrunedTree {
-    match stage1_cull(root, screen_w, screen_h) {
-        Some(root) => {
-            let root = stage2_hoist(root);
-            let roots = stage3_flatten(root);
-            let root = if roots.len() == 1 {
-                roots.into_iter().next().expect("checked length")
-            } else if roots.is_empty() {
-                empty_root()
-            } else {
-                let bounds = roots
-                    .first()
-                    .map(|node| node.bounds)
-                    .unwrap_or_else(|| Rect {
-                        x1: 0,
-                        y1: 0,
-                        x2: 0,
-                        y2: 0,
-                    });
-                RawUiNode {
-                    class_name: "ViewGroup".to_string(),
-                    resource_id: None,
-                    text: None,
-                    content_desc: None,
-                    clickable: false,
-                    enabled: true,
-                    focused: false,
-                    checked: None,
-                    visible: true,
-                    bounds,
-                    children: roots,
-                }
-            };
-            PrunedTree {
-                root,
-                refs: Vec::new(),
-                markdown: String::new(),
+fn assign_refs(root: &mut RawUiNode, next: &mut u32, out: &mut Vec<(u32, Rect)>) {
+    if root.clickable {
+        out.push((*next, root.bounds));
+        *next += 1;
+    }
+    for child in &mut root.children {
+        assign_refs(child, next, out);
+    }
+}
+
+fn json_escape(value: &str) -> String {
+    let mut out = String::with_capacity(value.len() + 2);
+    out.push('"');
+    for ch in value.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\u{08}' => out.push_str("\\b"),
+            '\u{0c}' => out.push_str("\\f"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            ch if (ch as u32) < 0x20 => {
+                out.push_str(&format!("\\u{:04x}", ch as u32));
             }
+            ch => out.push(ch),
         }
-        None => PrunedTree {
+    }
+    out.push('"');
+    out
+}
+
+fn push_string_field(out: &mut String, name: &str, value: &Option<String>) {
+    let Some(value) = value.as_deref() else {
+        return;
+    };
+    if value.trim().is_empty() {
+        return;
+    }
+    out.push(' ');
+    out.push_str(name);
+    out.push('=');
+    out.push_str(&json_escape(value));
+}
+
+#[allow(clippy::too_many_arguments)]
+fn serialize_node(
+    node: &RawUiNode,
+    depth: usize,
+    refs: &[(u32, Rect)],
+    ref_index: &mut usize,
+    out: &mut String,
+) {
+    if depth > 0 {
+        out.push_str(&" ".repeat(depth * 2));
+    }
+    out.push_str("- ");
+    if node.clickable {
+        let (id, rect) = refs
+            .get(*ref_index)
+            .expect("missing ref for clickable node");
+        assert_eq!(rect, &node.bounds, "refs must be in DFS pre-order");
+        *ref_index += 1;
+        out.push_str(&format!("[{id}] "));
+    }
+    out.push_str(&node.class_name);
+    push_string_field(out, "text", &node.text);
+    push_string_field(out, "content-desc", &node.content_desc);
+    push_string_field(out, "res", &node.resource_id);
+    out.push_str(&format!(
+        " bounds=\"{},{},{},{}\"",
+        node.bounds.x1, node.bounds.y1, node.bounds.x2, node.bounds.y2
+    ));
+    if node.clickable {
+        out.push_str(" clickable");
+    }
+    if node.enabled {
+        out.push_str(" enabled");
+    }
+    if node.focused {
+        out.push_str(" focused");
+    }
+    if let Some(checked) = node.checked {
+        out.push_str(if checked { " checked=true" } else { " checked=false" });
+    }
+    out.push('\n');
+    for child in &node.children {
+        serialize_node(child, depth + 1, refs, ref_index, out);
+    }
+}
+
+/// Compact Markdown: one line per node, indented two spaces per depth, with a
+/// `[ref_id]` prefix on clickable nodes. Refs are consumed in DFS pre-order,
+/// matching `assign_refs`.
+fn serialize_markdown(root: &RawUiNode, refs: &[(u32, Rect)]) -> String {
+    let mut out = String::new();
+    let mut ref_index = 0;
+    serialize_node(root, 0, refs, &mut ref_index, &mut out);
+    while out.ends_with('\n') {
+        out.pop();
+    }
+    out
+}
+
+/// Apply the four-stage pruning pipeline to a raw UI tree.
+///
+/// Stage 1 culls invisible/off-screen subtrees, Stage 2 hoists labels into
+/// clickable nodes, Stage 3 flattens structural containers, and Stage 4
+/// assigns contiguous DFS-pre-order refs to clickable nodes and serializes a
+/// compact Markdown representation.
+pub fn prune_tree(root: RawUiNode, screen_w: i32, screen_h: i32) -> PrunedTree {
+    let Some(root) = stage1_cull(root, screen_w, screen_h) else {
+        return PrunedTree {
             root: empty_root(),
             refs: Vec::new(),
             markdown: String::new(),
-        },
+        };
+    };
+    let root = stage2_hoist(root);
+    let roots = stage3_flatten(root);
+    let root = if roots.len() == 1 {
+        roots
+            .into_iter()
+            .next()
+            .expect("checked length")
+    } else if roots.is_empty() {
+        return PrunedTree {
+            root: empty_root(),
+            refs: Vec::new(),
+            markdown: String::new(),
+        };
+    } else {
+        let bounds = roots
+            .first()
+            .map(|node| node.bounds)
+            .unwrap_or_else(|| Rect {
+                x1: 0,
+                y1: 0,
+                x2: 0,
+                y2: 0,
+            });
+        RawUiNode {
+            class_name: "ViewGroup".to_string(),
+            resource_id: None,
+            text: None,
+            content_desc: None,
+            clickable: false,
+            enabled: true,
+            focused: false,
+            checked: None,
+            visible: true,
+            bounds,
+            children: roots,
+        }
+    };
+    let mut root = root;
+    let mut refs = Vec::new();
+    let mut next = 1;
+    assign_refs(&mut root, &mut next, &mut refs);
+    let markdown = serialize_markdown(&root, &refs);
+    PrunedTree {
+        root,
+        refs,
+        markdown,
     }
 }
 
@@ -1040,5 +1160,34 @@ mod tests {
         assert_eq!(pruned.root.children.len(), 2);
         assert_eq!(pruned.root.children[0].class_name, "android.widget.Button");
         assert_eq!(pruned.root.children[1].class_name, "android.widget.Button");
+    }
+
+    #[test]
+    fn stage4_returns_empty_tree_when_root_is_culled() {
+        let mut root = labeled(
+            "android.widget.FrameLayout",
+            false,
+            Rect {
+                x1: 0,
+                y1: 0,
+                x2: 100,
+                y2: 100,
+            },
+            None,
+            None,
+        );
+        root.visible = false;
+        let pruned = super::prune_tree(root, 1080, 1920);
+        assert!(pruned.refs.is_empty());
+        assert!(pruned.markdown.is_empty());
+        assert_eq!(
+            pruned.root.bounds,
+            Rect {
+                x1: 0,
+                y1: 0,
+                x2: 0,
+                y2: 0,
+            }
+        );
     }
 }
