@@ -1,3 +1,5 @@
+pub mod android_xml;
+
 use crate::driver::{RawUiNode, Rect};
 
 #[derive(Debug, Clone)]
