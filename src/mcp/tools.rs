@@ -7,10 +7,14 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use crate::config::Config;
-use crate::driver::{DeviceInfo, DynDeviceDriver, LogLevel, Platform};
+use crate::driver::{
+    AppAction, DeviceInfo, DeviceKey, DynDeviceDriver, LogLevel, Platform, SwipeDirection,
+};
 use crate::pruner::prune_tree_opts;
 use crate::state::ref_cache::RefCache;
 use crate::vision;
+
+const FOCUS_DELAY_MS: u64 = 150;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
@@ -112,9 +116,13 @@ impl Tools {
     pub async fn call(&self, name: &str, args: Value) -> Option<ToolResult> {
         let result = match name {
             "mobile_list_devices" => Some(self.handle_list_devices(args).await),
+            "mobile_app_control" => Some(self.handle_app_control(args).await),
             "mobile_get_ui_tree" => Some(self.handle_get_ui_tree(args).await),
             "mobile_screenshot" => Some(self.handle_screenshot(args).await),
             "mobile_get_logs" => Some(self.handle_get_logs(args).await),
+            "mobile_tap" => Some(self.handle_tap(args).await),
+            "mobile_input_text" => Some(self.handle_input_text(args).await),
+            "mobile_swipe_or_key" => Some(self.handle_swipe_or_key(args).await),
             _ => None,
         };
         result.map(|r| match r {
@@ -131,7 +139,6 @@ impl Tools {
         }
     }
 
-    #[allow(dead_code)]
     async fn settle(&self) {
         if self.config.settle_ms > 0 {
             tokio::time::sleep(Duration::from_millis(self.config.settle_ms)).await;
@@ -208,6 +215,91 @@ impl Tools {
             .await?;
         Ok(ToolResult::text(logs))
     }
+
+    async fn handle_app_control(&self, args: Value) -> Result<ToolResult> {
+        let args: AppControlArgs = parse_args(args)?;
+        let action: AppAction = args.action.into();
+        self.config.check_target(action, &args.target)?;
+        let driver = self.driver_for(&args.device_id);
+        let output = driver
+            .app_control(&args.device_id, action, &args.target)
+            .await?;
+        self.settle().await;
+        let text = output.trim();
+        if text.is_empty() {
+            Ok(ToolResult::text("ok"))
+        } else {
+            Ok(ToolResult::text(text.to_string()))
+        }
+    }
+
+    async fn handle_tap(&self, args: Value) -> Result<ToolResult> {
+        let args: TapArgs = parse_args(args)?;
+        let (x, y) = if let Some(ref_id) = args.ref_id {
+            let rect = self.ref_cache.get(&args.device_id, ref_id).ok_or_else(|| {
+                anyhow::anyhow!(
+                    "unknown ref_id {ref_id} for device {}; call mobile_get_ui_tree first",
+                    args.device_id
+                )
+            })?;
+            rect.center()
+        } else {
+            match (args.x, args.y) {
+                (Some(x), Some(y)) => (x, y),
+                _ => bail!("provide ref_id or both x and y"),
+            }
+        };
+        let driver = self.driver_for(&args.device_id);
+        driver.tap(&args.device_id, x, y, args.long_press).await?;
+        self.settle().await;
+        let text = if args.long_press {
+            format!("Long-pressed at ({x}, {y})")
+        } else {
+            format!("Tapped at ({x}, {y})")
+        };
+        Ok(ToolResult::text(text))
+    }
+
+    async fn handle_input_text(&self, args: Value) -> Result<ToolResult> {
+        let args: InputTextArgs = parse_args(args)?;
+        let driver = self.driver_for(&args.device_id);
+        if let Some(ref_id) = args.ref_id {
+            let rect = self.ref_cache.get(&args.device_id, ref_id).ok_or_else(|| {
+                anyhow::anyhow!(
+                    "unknown ref_id {ref_id} for device {}; call mobile_get_ui_tree first",
+                    args.device_id
+                )
+            })?;
+            let (x, y) = rect.center();
+            driver.tap(&args.device_id, x, y, false).await?;
+            tokio::time::sleep(Duration::from_millis(FOCUS_DELAY_MS)).await;
+        }
+        driver
+            .input_text(&args.device_id, &args.text, args.submit)
+            .await?;
+        self.settle().await;
+        Ok(ToolResult::text("Text entered"))
+    }
+
+    async fn handle_swipe_or_key(&self, args: Value) -> Result<ToolResult> {
+        let args: SwipeOrKeyArgs = parse_args(args)?;
+        let driver = self.driver_for(&args.device_id);
+        let text = match (args.direction, args.key) {
+            (Some(direction), None) => {
+                let name = direction.as_name();
+                driver.swipe(&args.device_id, direction.into()).await?;
+                format!("Swiped {name}")
+            }
+            (None, Some(key)) => {
+                let name = key.as_name();
+                driver.press_key(&args.device_id, key.into()).await?;
+                format!("Pressed {name}")
+            }
+            _ => bail!("provide exactly one of direction or key"),
+        };
+        self.settle().await;
+        Ok(ToolResult::text(text))
+    }
 }
 
 fn schema_for<T: JsonSchema>() -> Value {
@@ -220,6 +312,11 @@ fn tool_definitions() -> Vec<ToolDefinition> {
             name: "mobile_list_devices",
             description: "List connected Android devices/emulators and booted iOS simulators.",
             input_schema: schema_for::<ListDevicesArgs>(),
+        },
+        ToolDefinition {
+            name: "mobile_app_control",
+            description: "Launch, stop, clear data, or open a deeplink on a device.",
+            input_schema: schema_for::<AppControlArgs>(),
         },
         ToolDefinition {
             name: "mobile_get_ui_tree",
@@ -235,6 +332,21 @@ fn tool_definitions() -> Vec<ToolDefinition> {
             name: "mobile_get_logs",
             description: "Read recent device logs, optionally filtered by package and level.",
             input_schema: schema_for::<LogsArgs>(),
+        },
+        ToolDefinition {
+            name: "mobile_tap",
+            description: "Tap a UI element by ref_id or screen coordinates.",
+            input_schema: schema_for::<TapArgs>(),
+        },
+        ToolDefinition {
+            name: "mobile_input_text",
+            description: "Type text into a device, optionally focusing a ref first.",
+            input_schema: schema_for::<InputTextArgs>(),
+        },
+        ToolDefinition {
+            name: "mobile_swipe_or_key",
+            description: "Swipe in a direction or press a device key.",
+            input_schema: schema_for::<SwipeOrKeyArgs>(),
         },
     ]
 }
@@ -306,6 +418,132 @@ pub struct LogsArgs {
     pub level: LogLevelArg,
     #[serde(default = "default_tail_lines")]
     pub tail_lines: usize,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum AppActionArg {
+    Launch,
+    Stop,
+    ClearData,
+    OpenDeeplink,
+}
+
+impl From<AppActionArg> for AppAction {
+    fn from(value: AppActionArg) -> Self {
+        match value {
+            AppActionArg::Launch => AppAction::Launch,
+            AppActionArg::Stop => AppAction::Stop,
+            AppActionArg::ClearData => AppAction::ClearData,
+            AppActionArg::OpenDeeplink => AppAction::OpenDeeplink,
+        }
+    }
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct AppControlArgs {
+    pub device_id: String,
+    pub action: AppActionArg,
+    pub target: String,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct TapArgs {
+    pub device_id: String,
+    #[serde(default)]
+    #[schemars(default)]
+    pub ref_id: Option<u32>,
+    #[serde(default)]
+    #[schemars(default)]
+    pub x: Option<i32>,
+    #[serde(default)]
+    #[schemars(default)]
+    pub y: Option<i32>,
+    #[serde(default)]
+    #[schemars(default)]
+    pub long_press: bool,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct InputTextArgs {
+    pub device_id: String,
+    #[serde(default)]
+    #[schemars(default)]
+    pub ref_id: Option<u32>,
+    pub text: String,
+    #[serde(default)]
+    #[schemars(default)]
+    pub submit: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum SwipeDirectionArg {
+    Up,
+    Down,
+    Left,
+    Right,
+}
+
+impl From<SwipeDirectionArg> for SwipeDirection {
+    fn from(value: SwipeDirectionArg) -> Self {
+        match value {
+            SwipeDirectionArg::Up => SwipeDirection::Up,
+            SwipeDirectionArg::Down => SwipeDirection::Down,
+            SwipeDirectionArg::Left => SwipeDirection::Left,
+            SwipeDirectionArg::Right => SwipeDirection::Right,
+        }
+    }
+}
+
+impl SwipeDirectionArg {
+    fn as_name(self) -> &'static str {
+        match self {
+            SwipeDirectionArg::Up => "up",
+            SwipeDirectionArg::Down => "down",
+            SwipeDirectionArg::Left => "left",
+            SwipeDirectionArg::Right => "right",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum DeviceKeyArg {
+    Back,
+    Home,
+    Enter,
+}
+
+impl From<DeviceKeyArg> for DeviceKey {
+    fn from(value: DeviceKeyArg) -> Self {
+        match value {
+            DeviceKeyArg::Back => DeviceKey::Back,
+            DeviceKeyArg::Home => DeviceKey::Home,
+            DeviceKeyArg::Enter => DeviceKey::Enter,
+        }
+    }
+}
+
+impl DeviceKeyArg {
+    fn as_name(self) -> &'static str {
+        match self {
+            DeviceKeyArg::Back => "back",
+            DeviceKeyArg::Home => "home",
+            DeviceKeyArg::Enter => "enter",
+        }
+    }
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct SwipeOrKeyArgs {
+    pub device_id: String,
+    #[serde(default)]
+    #[schemars(default)]
+    pub direction: Option<SwipeDirectionArg>,
+    #[serde(default)]
+    #[schemars(default)]
+    pub key: Option<DeviceKeyArg>,
 }
 
 pub fn is_ios_device(device_id: &str) -> bool {
@@ -543,9 +781,13 @@ mod tests {
             names,
             vec![
                 "mobile_list_devices",
+                "mobile_app_control",
                 "mobile_get_ui_tree",
                 "mobile_screenshot",
-                "mobile_get_logs"
+                "mobile_get_logs",
+                "mobile_tap",
+                "mobile_input_text",
+                "mobile_swipe_or_key",
             ]
         );
         for t in tools {
@@ -553,12 +795,23 @@ mod tests {
             assert!(!desc.is_empty(), "description must be non-empty");
             assert_eq!(t["inputSchema"]["type"].as_str().unwrap(), "object");
         }
-        let screenshot = tools.iter().find(|t| t["name"] == "mobile_screenshot").unwrap();
+        let screenshot = tools
+            .iter()
+            .find(|t| t["name"] == "mobile_screenshot")
+            .unwrap();
         assert!(screenshot["inputSchema"]["properties"]["max_dimension"].is_object());
         assert!(screenshot["inputSchema"]["properties"]["annotate_refs"].is_object());
-        let tree = tools.iter().find(|t| t["name"] == "mobile_get_ui_tree").unwrap();
+        let tree = tools
+            .iter()
+            .find(|t| t["name"] == "mobile_get_ui_tree")
+            .unwrap();
         let required = tree["inputSchema"]["required"].as_array().unwrap();
         assert!(required.iter().any(|v| v.as_str() == Some("device_id")));
+        let tap = tools.iter().find(|t| t["name"] == "mobile_tap").unwrap();
+        assert!(tap["inputSchema"]["properties"]["ref_id"].is_object());
+        assert!(tap["inputSchema"]["properties"]["x"].is_object());
+        assert!(tap["inputSchema"]["properties"]["y"].is_object());
+        assert!(tap["inputSchema"]["properties"]["long_press"].is_object());
     }
 
     #[tokio::test]
@@ -752,6 +1005,401 @@ mod tests {
         assert!(!is_ios_device("192.168.1.5:5555"));
         assert!(!is_ios_device("AAAAAAA0-0000-0000-0000-00000000000")); // too short
         assert!(!is_ios_device("ZZZZZZZZ-0000-0000-0000-000000000001")); // non-hex
+    }
+
+    #[tokio::test]
+    async fn app_control_enforces_guardrails_before_calling_driver() {
+        let android = Arc::new(MockDriver {
+            app_output: "Events: 1".to_string(),
+            ..Default::default()
+        });
+        let ios = Arc::new(MockDriver::default());
+        let config = Config {
+            settle_ms: 0,
+            allow_packages: vec!["com.example.*".to_string()],
+            deny_packages: vec!["com.evil.*".to_string()],
+        };
+        let tools = Tools::with_drivers(config, android.clone(), ios);
+
+        let denied = tools
+            .call(
+                "mobile_app_control",
+                json!({"device_id":"emulator-5554","action":"launch","target":"com.evil.app"}),
+            )
+            .await
+            .unwrap();
+        assert!(denied.is_error);
+        assert!(
+            denied.content[0].text().contains("blocked by deny_packages"),
+            "{}",
+            denied.content[0].text()
+        );
+        assert!(android.calls().is_empty(), "{:?}", android.calls());
+
+        let not_allowed = tools
+            .call(
+                "mobile_app_control",
+                json!({"device_id":"emulator-5554","action":"launch","target":"com.other.app"}),
+            )
+            .await
+            .unwrap();
+        assert!(not_allowed.is_error);
+        assert!(
+            not_allowed
+                .content[0]
+                .text()
+                .contains("not in allow_packages"),
+            "{}",
+            not_allowed.content[0].text()
+        );
+        assert!(android.calls().is_empty(), "{:?}", android.calls());
+
+        let ok = tools
+            .call(
+                "mobile_app_control",
+                json!({"device_id":"emulator-5554","action":"launch","target":"com.example.app"}),
+            )
+            .await
+            .unwrap();
+        assert!(!ok.is_error, "{}", ok.content[0].text());
+        assert_eq!(ok.content[0].text(), "Events: 1");
+        assert_eq!(
+            android.calls(),
+            vec!["app_control:emulator-5554:Launch:com.example.app".to_string()]
+        );
+
+        let deeplink = tools
+            .call(
+                "mobile_app_control",
+                json!({"device_id":"emulator-5554","action":"open_deeplink","target":"https://good.example/page"}),
+            )
+            .await
+            .unwrap();
+        assert!(!deeplink.is_error, "{}", deeplink.content[0].text());
+        let calls = android.calls();
+        assert!(
+            calls
+                .iter()
+                .any(|c| c == "app_control:emulator-5554:OpenDeeplink:https://good.example/page"),
+            "{calls:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn tap_resolves_cached_ref_center_and_explicit_coords() {
+        let android = Arc::new(MockDriver::default());
+        let ios = Arc::new(MockDriver::default());
+        let config = Config {
+            settle_ms: 0,
+            ..Config::default()
+        };
+        let tools = Tools::with_drivers(config, android.clone(), ios);
+        tools.ref_cache().insert(
+            "emulator-5554",
+            &[(1, Rect {
+                x1: 100,
+                y1: 100,
+                x2: 300,
+                y2: 200,
+            })],
+        );
+
+        let by_ref = tools
+            .call(
+                "mobile_tap",
+                json!({"device_id":"emulator-5554","ref_id":1}),
+            )
+            .await
+            .unwrap();
+        assert!(!by_ref.is_error, "{}", by_ref.content[0].text());
+        assert!(
+            by_ref.content[0].text().contains("Tapped at (200, 150)"),
+            "{}",
+            by_ref.content[0].text()
+        );
+        assert_eq!(
+            android.calls(),
+            vec!["tap:emulator-5554:200:150:false".to_string()]
+        );
+
+        let explicit = tools
+            .call(
+                "mobile_tap",
+                json!({"device_id":"emulator-5554","x":5,"y":6,"long_press":true}),
+            )
+            .await
+            .unwrap();
+        assert!(!explicit.is_error, "{}", explicit.content[0].text());
+        assert_eq!(explicit.content[0].text(), "Long-pressed at (5, 6)");
+        let calls = android.calls();
+        assert_eq!(calls.last().unwrap(), "tap:emulator-5554:5:6:true");
+    }
+
+    #[tokio::test]
+    async fn tap_unknown_ref_and_missing_coordinates_error() {
+        let android = Arc::new(MockDriver::default());
+        let ios = Arc::new(MockDriver::default());
+        let config = Config {
+            settle_ms: 0,
+            ..Config::default()
+        };
+        let tools = Tools::with_drivers(config, android.clone(), ios);
+
+        let unknown = tools
+            .call(
+                "mobile_tap",
+                json!({"device_id":"emulator-5554","ref_id":99}),
+            )
+            .await
+            .unwrap();
+        assert!(unknown.is_error);
+        assert!(
+            unknown.content[0].text().contains("unknown ref_id 99"),
+            "{}",
+            unknown.content[0].text()
+        );
+        assert!(android.calls().is_empty(), "{:?}", android.calls());
+
+        let x_only = tools
+            .call("mobile_tap", json!({"device_id":"emulator-5554","x":1}))
+            .await
+            .unwrap();
+        assert!(x_only.is_error);
+        assert!(
+            x_only
+                .content[0]
+                .text()
+                .contains("provide ref_id or both x and y"),
+            "{}",
+            x_only.content[0].text()
+        );
+        assert!(android.calls().is_empty(), "{:?}", android.calls());
+
+        let neither = tools
+            .call("mobile_tap", json!({"device_id":"emulator-5554"}))
+            .await
+            .unwrap();
+        assert!(neither.is_error);
+        assert!(
+            neither
+                .content[0]
+                .text()
+                .contains("provide ref_id or both x and y"),
+            "{}",
+            neither.content[0].text()
+        );
+        assert!(android.calls().is_empty(), "{:?}", android.calls());
+    }
+
+    #[tokio::test]
+    async fn input_text_taps_ref_then_types_with_focus_delay() {
+        let android = Arc::new(MockDriver::default());
+        let ios = Arc::new(MockDriver::default());
+        let config = Config {
+            settle_ms: 0,
+            ..Config::default()
+        };
+        let tools = Tools::with_drivers(config, android.clone(), ios);
+        tools.ref_cache().insert(
+            "emulator-5554",
+            &[(1, Rect {
+                x1: 100,
+                y1: 100,
+                x2: 300,
+                y2: 200,
+            })],
+        );
+
+        let start = std::time::Instant::now();
+        let result = tools
+            .call(
+                "mobile_input_text",
+                json!({"device_id":"emulator-5554","ref_id":1,"text":"hi","submit":true}),
+            )
+            .await
+            .unwrap();
+        let elapsed = start.elapsed();
+        assert!(!result.is_error, "{}", result.content[0].text());
+        assert!(
+            elapsed >= std::time::Duration::from_millis(150),
+            "expected >=150ms, got {elapsed:?}"
+        );
+        assert_eq!(
+            android.calls(),
+            vec![
+                "tap:emulator-5554:200:150:false".to_string(),
+                "input_text:emulator-5554:hi:true".to_string(),
+            ]
+        );
+
+        let no_ref = tools
+            .call(
+                "mobile_input_text",
+                json!({"device_id":"emulator-5554","text":"hi","submit":true}),
+            )
+            .await
+            .unwrap();
+        assert!(!no_ref.is_error, "{}", no_ref.content[0].text());
+        let calls = android.calls();
+        assert_eq!(calls.last().unwrap(), "input_text:emulator-5554:hi:true");
+        // no extra tap for the no-ref call
+        assert_eq!(calls.len(), 3);
+
+        let unknown = tools
+            .call(
+                "mobile_input_text",
+                json!({"device_id":"emulator-5554","ref_id":99,"text":"hi"}),
+            )
+            .await
+            .unwrap();
+        assert!(unknown.is_error);
+        assert!(
+            unknown.content[0].text().contains("unknown ref_id 99"),
+            "{}",
+            unknown.content[0].text()
+        );
+        assert_eq!(android.calls().len(), 3, "no calls on unknown ref");
+    }
+
+    #[tokio::test]
+    async fn swipe_or_key_dispatches_exclusively() {
+        let android = Arc::new(MockDriver::default());
+        let ios = Arc::new(MockDriver::default());
+        let config = Config {
+            settle_ms: 0,
+            ..Config::default()
+        };
+        let tools = Tools::with_drivers(config, android.clone(), ios);
+
+        let up = tools
+            .call(
+                "mobile_swipe_or_key",
+                json!({"device_id":"emulator-5554","direction":"up"}),
+            )
+            .await
+            .unwrap();
+        assert!(!up.is_error, "{}", up.content[0].text());
+        assert_eq!(up.content[0].text(), "Swiped up");
+        assert_eq!(android.calls(), vec!["swipe:emulator-5554:Up".to_string()]);
+
+        let back = tools
+            .call(
+                "mobile_swipe_or_key",
+                json!({"device_id":"emulator-5554","key":"back"}),
+            )
+            .await
+            .unwrap();
+        assert!(!back.is_error, "{}", back.content[0].text());
+        assert_eq!(back.content[0].text(), "Pressed back");
+        let calls = android.calls();
+        assert_eq!(calls.last().unwrap(), "press_key:emulator-5554:Back");
+
+        // mapping coverage
+        for (dir, expected) in [("down", "Down"), ("left", "Left"), ("right", "Right")] {
+            let r = tools
+                .call(
+                    "mobile_swipe_or_key",
+                    json!({"device_id":"emulator-5554","direction":dir}),
+                )
+                .await
+                .unwrap();
+            assert_eq!(r.content[0].text(), format!("Swiped {dir}"));
+            assert!(android.calls().last().unwrap().ends_with(expected));
+        }
+        for (key, expected) in [("home", "Home"), ("enter", "Enter")] {
+            let r = tools
+                .call(
+                    "mobile_swipe_or_key",
+                    json!({"device_id":"emulator-5554","key":key}),
+                )
+                .await
+                .unwrap();
+            assert_eq!(r.content[0].text(), format!("Pressed {key}"));
+            assert!(android.calls().last().unwrap().ends_with(expected));
+        }
+
+        let calls_before = android.calls().len();
+        let both = tools
+            .call(
+                "mobile_swipe_or_key",
+                json!({"device_id":"emulator-5554","direction":"up","key":"back"}),
+            )
+            .await
+            .unwrap();
+        assert!(both.is_error);
+        assert!(
+            both.content[0].text().contains("exactly one"),
+            "{}",
+            both.content[0].text()
+        );
+        assert_eq!(android.calls().len(), calls_before);
+
+        let neither = tools
+            .call("mobile_swipe_or_key", json!({"device_id":"emulator-5554"}))
+            .await
+            .unwrap();
+        assert!(neither.is_error);
+        assert!(
+            neither.content[0].text().contains("exactly one"),
+            "{}",
+            neither.content[0].text()
+        );
+        assert_eq!(android.calls().len(), calls_before);
+    }
+
+    #[tokio::test]
+    async fn action_tools_wait_configured_settle_ms() {
+        let android = Arc::new(MockDriver {
+            app_output: "ok".to_string(),
+            ..Default::default()
+        });
+        let ios = Arc::new(MockDriver::default());
+        let config = Config {
+            settle_ms: 20,
+            ..Config::default()
+        };
+        let tools = Tools::with_drivers(config, android.clone(), ios);
+
+        let start = std::time::Instant::now();
+        let r = tools
+            .call(
+                "mobile_app_control",
+                json!({"device_id":"emulator-5554","action":"launch","target":"com.example.app"}),
+            )
+            .await
+            .unwrap();
+        assert!(!r.is_error, "{}", r.content[0].text());
+        assert!(start.elapsed() >= std::time::Duration::from_millis(20));
+
+        let start = std::time::Instant::now();
+        let r = tools
+            .call("mobile_tap", json!({"device_id":"emulator-5554","x":1,"y":2}))
+            .await
+            .unwrap();
+        assert!(!r.is_error, "{}", r.content[0].text());
+        assert!(start.elapsed() >= std::time::Duration::from_millis(20));
+
+        let start = std::time::Instant::now();
+        let r = tools
+            .call(
+                "mobile_input_text",
+                json!({"device_id":"emulator-5554","text":"hi"}),
+            )
+            .await
+            .unwrap();
+        assert!(!r.is_error, "{}", r.content[0].text());
+        assert!(start.elapsed() >= std::time::Duration::from_millis(20));
+
+        let start = std::time::Instant::now();
+        let r = tools
+            .call(
+                "mobile_swipe_or_key",
+                json!({"device_id":"emulator-5554","direction":"up"}),
+            )
+            .await
+            .unwrap();
+        assert!(!r.is_error, "{}", r.content[0].text());
+        assert!(start.elapsed() >= std::time::Duration::from_millis(20));
     }
 
     #[tokio::test]
