@@ -171,3 +171,6 @@ Raw `uiautomator` dumps often exceed 20,000 tokens. Apply these 4 deterministic 
 3. **Stage 3 — Structural Container Flattening:**
    * Recursively unwrap wrapper nodes (`FrameLayout`, `LinearLayout`, `RelativeLayout`, `ViewGroup`, `ScrollView`, `XCUIElementTypeOther`) that have `clickable == false`, no `text`, no `content_desc`, and no meaningful `resource_id`.
 4. **Stage 4 — Ref Assignment & Compact Serialization:**
+   * Assign contiguous `[ref_id]` values `1..=N` in DFS pre-order to clickable nodes only; non-clickable nodes receive no ref.
+   * Serialize a compact Markdown tree: one line per node, indented two spaces per depth with a `- ` marker, prefixed with `[ref_id] ` when clickable, then `class_name` and optional `text=...` / `content-desc=...` / `res=...` fields (JSON-escaped, omitted when empty or absent), `bounds="x1,y1,x2,y2"`, and the flags ` clickable`, ` enabled`, ` focused`, and ` checked=true|false` when set.
+   * Emit the resulting `PrunedTree { root, refs, markdown }`; `refs` maps each ref id to its `Rect` for action resolution.

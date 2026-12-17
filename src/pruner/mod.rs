@@ -47,11 +47,7 @@ fn stage1_cull(node: RawUiNode, screen_w: i32, screen_h: i32) -> Option<RawUiNod
     Some(node)
 }
 
-/// Apply the four-stage pruning pipeline to a raw UI tree.
-///
-/// Stages 1 (viewport/visibility culling) through 3 (structural flattening)
-/// run here; Stage 4 (refs + compact Markdown) is completed in Task 5. The
-/// returned `refs` and `markdown` are empty until then.
+/// Returns `true` if `node` carries a non-empty direct `text` or `content_desc`.
 fn has_direct_label(node: &RawUiNode) -> bool {
     node.text
         .as_deref()
