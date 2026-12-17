@@ -262,18 +262,22 @@ impl Tools {
 
     async fn handle_input_text(&self, args: Value) -> Result<ToolResult> {
         let args: InputTextArgs = parse_args(args)?;
-        let driver = self.driver_for(&args.device_id);
         if let Some(ref_id) = args.ref_id {
-            let rect = self.ref_cache.get(&args.device_id, ref_id).ok_or_else(|| {
-                anyhow::anyhow!(
-                    "unknown ref_id {ref_id} for device {}; call mobile_get_ui_tree first",
-                    args.device_id
-                )
-            })?;
+            let rect = self
+                .ref_cache
+                .get(&args.device_id, ref_id)
+                .ok_or_else(|| {
+                    anyhow::anyhow!(
+                        "unknown ref_id {ref_id} for device {}; call mobile_get_ui_tree first",
+                        args.device_id
+                    )
+                })?;
             let (x, y) = rect.center();
+            let driver = self.driver_for(&args.device_id);
             driver.tap(&args.device_id, x, y, false).await?;
             tokio::time::sleep(Duration::from_millis(FOCUS_DELAY_MS)).await;
         }
+        let driver = self.driver_for(&args.device_id);
         driver
             .input_text(&args.device_id, &args.text, args.submit)
             .await?;
