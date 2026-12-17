@@ -154,6 +154,139 @@ pub trait DeviceDriver {
     ) -> anyhow::Result<String>;
 }
 
+#[async_trait::async_trait]
+pub trait DynDeviceDriver: Send + Sync {
+    async fn list_devices(&self) -> anyhow::Result<Vec<DeviceInfo>>;
+    async fn screen_size(&self, device_id: &str) -> anyhow::Result<(i32, i32)>;
+    async fn dump_ui_tree(&self, device_id: &str) -> anyhow::Result<(String, RawUiNode)>;
+    async fn tap(&self, device_id: &str, x: i32, y: i32, long_press: bool) -> anyhow::Result<()>;
+    async fn input_text(&self, device_id: &str, text: &str, submit: bool) -> anyhow::Result<()>;
+    async fn swipe(&self, device_id: &str, direction: SwipeDirection) -> anyhow::Result<()>;
+    async fn press_key(&self, device_id: &str, key: DeviceKey) -> anyhow::Result<()>;
+    async fn app_control(
+        &self,
+        device_id: &str,
+        action: AppAction,
+        target: &str,
+    ) -> anyhow::Result<String>;
+    async fn screenshot_png(&self, device_id: &str) -> anyhow::Result<Vec<u8>>;
+    async fn get_logs(
+        &self,
+        device_id: &str,
+        filter: Option<&str>,
+        level: LogLevel,
+        tail: usize,
+    ) -> anyhow::Result<String>;
+}
+
+#[async_trait::async_trait]
+impl DynDeviceDriver for android::AndroidDriver {
+    async fn list_devices(&self) -> anyhow::Result<Vec<DeviceInfo>> {
+        DeviceDriver::list_devices(self).await
+    }
+
+    async fn screen_size(&self, device_id: &str) -> anyhow::Result<(i32, i32)> {
+        DeviceDriver::screen_size(self, device_id).await
+    }
+
+    async fn dump_ui_tree(&self, device_id: &str) -> anyhow::Result<(String, RawUiNode)> {
+        DeviceDriver::dump_ui_tree(self, device_id).await
+    }
+
+    async fn tap(&self, device_id: &str, x: i32, y: i32, long_press: bool) -> anyhow::Result<()> {
+        DeviceDriver::tap(self, device_id, x, y, long_press).await
+    }
+
+    async fn input_text(&self, device_id: &str, text: &str, submit: bool) -> anyhow::Result<()> {
+        DeviceDriver::input_text(self, device_id, text, submit).await
+    }
+
+    async fn swipe(&self, device_id: &str, direction: SwipeDirection) -> anyhow::Result<()> {
+        DeviceDriver::swipe(self, device_id, direction).await
+    }
+
+    async fn press_key(&self, device_id: &str, key: DeviceKey) -> anyhow::Result<()> {
+        DeviceDriver::press_key(self, device_id, key).await
+    }
+
+    async fn app_control(
+        &self,
+        device_id: &str,
+        action: AppAction,
+        target: &str,
+    ) -> anyhow::Result<String> {
+        DeviceDriver::app_control(self, device_id, action, target).await
+    }
+
+    async fn screenshot_png(&self, device_id: &str) -> anyhow::Result<Vec<u8>> {
+        DeviceDriver::screenshot_png(self, device_id).await
+    }
+
+    async fn get_logs(
+        &self,
+        device_id: &str,
+        filter: Option<&str>,
+        level: LogLevel,
+        tail: usize,
+    ) -> anyhow::Result<String> {
+        DeviceDriver::get_logs(self, device_id, filter, level, tail).await
+    }
+}
+
+#[async_trait::async_trait]
+impl DynDeviceDriver for ios::IosDriver {
+    async fn list_devices(&self) -> anyhow::Result<Vec<DeviceInfo>> {
+        DeviceDriver::list_devices(self).await
+    }
+
+    async fn screen_size(&self, device_id: &str) -> anyhow::Result<(i32, i32)> {
+        DeviceDriver::screen_size(self, device_id).await
+    }
+
+    async fn dump_ui_tree(&self, device_id: &str) -> anyhow::Result<(String, RawUiNode)> {
+        DeviceDriver::dump_ui_tree(self, device_id).await
+    }
+
+    async fn tap(&self, device_id: &str, x: i32, y: i32, long_press: bool) -> anyhow::Result<()> {
+        DeviceDriver::tap(self, device_id, x, y, long_press).await
+    }
+
+    async fn input_text(&self, device_id: &str, text: &str, submit: bool) -> anyhow::Result<()> {
+        DeviceDriver::input_text(self, device_id, text, submit).await
+    }
+
+    async fn swipe(&self, device_id: &str, direction: SwipeDirection) -> anyhow::Result<()> {
+        DeviceDriver::swipe(self, device_id, direction).await
+    }
+
+    async fn press_key(&self, device_id: &str, key: DeviceKey) -> anyhow::Result<()> {
+        DeviceDriver::press_key(self, device_id, key).await
+    }
+
+    async fn app_control(
+        &self,
+        device_id: &str,
+        action: AppAction,
+        target: &str,
+    ) -> anyhow::Result<String> {
+        DeviceDriver::app_control(self, device_id, action, target).await
+    }
+
+    async fn screenshot_png(&self, device_id: &str) -> anyhow::Result<Vec<u8>> {
+        DeviceDriver::screenshot_png(self, device_id).await
+    }
+
+    async fn get_logs(
+        &self,
+        device_id: &str,
+        filter: Option<&str>,
+        level: LogLevel,
+        tail: usize,
+    ) -> anyhow::Result<String> {
+        DeviceDriver::get_logs(self, device_id, filter, level, tail).await
+    }
+}
+
 /// Write an executable shell script from a child process so no open write handle
 /// exists in the test process for other concurrently spawned children to inherit
 /// (which can otherwise fail `execve` with `ETXTBSY`).
@@ -345,5 +478,13 @@ mod tests {
     #[test]
     fn mock_driver_satisfies_device_driver_trait() {
         assert_device_driver::<MockDriver>();
+    }
+
+    #[test]
+    fn concrete_drivers_implement_dyn_device_driver() {
+        use std::sync::Arc;
+        use super::DynDeviceDriver;
+        let _a: Arc<dyn DynDeviceDriver> = Arc::new(super::android::AndroidDriver::new());
+        let _i: Arc<dyn DynDeviceDriver> = Arc::new(super::ios::IosDriver::new());
     }
 }
