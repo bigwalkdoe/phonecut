@@ -25,6 +25,14 @@ enum Commands {
     Completions {
         shell: Shell,
     },
+    Swipe {
+        #[arg(value_enum)]
+        direction: SwipeDir,
+    },
+    Key {
+        #[arg(value_enum)]
+        key: KeyName,
+    },
     Tree {
         #[arg(long)]
         include_non_interactive: bool,
@@ -79,6 +87,42 @@ pub enum Shell {
     Elvish,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, clap::ValueEnum)]
+pub enum SwipeDir {
+    Up,
+    Down,
+    Left,
+    Right,
+}
+
+impl SwipeDir {
+    pub fn as_arg(self) -> &'static str {
+        match self {
+            Self::Up => "up",
+            Self::Down => "down",
+            Self::Left => "left",
+            Self::Right => "right",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, clap::ValueEnum)]
+pub enum KeyName {
+    Back,
+    Home,
+    Enter,
+}
+
+impl KeyName {
+    pub fn as_arg(self) -> &'static str {
+        match self {
+            Self::Back => "back",
+            Self::Home => "home",
+            Self::Enter => "enter",
+        }
+    }
+}
+
 pub async fn run() -> Result<()> {
     let Cli { device, command } = Cli::parse();
     match command {
@@ -87,6 +131,8 @@ pub async fn run() -> Result<()> {
         Commands::Doctor => commands::cmd_doctor().await,
         Commands::Devices => commands::cmd_devices().await,
         Commands::Completions { shell } => commands::cmd_completions(shell).await,
+        Commands::Swipe { direction } => commands::cmd_swipe(device.as_deref(), direction).await,
+        Commands::Key { key } => commands::cmd_key(device.as_deref(), key).await,
         Commands::Tree {
             include_non_interactive,
         } => commands::cmd_tree(device.as_deref(), include_non_interactive).await,
@@ -112,7 +158,7 @@ pub async fn run() -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{AppActionCmd, Cli, Commands, Shell};
+    use super::{AppActionCmd, Cli, Commands, KeyName, Shell, SwipeDir};
     use clap::Parser;
     use std::path::PathBuf;
 
@@ -215,5 +261,34 @@ mod tests {
                 .command,
             Commands::Completions { shell: Shell::Bash }
         );
+    }
+
+    #[test]
+    fn cli_parses_swipe_and_key() {
+        assert_eq!(
+            Cli::try_parse_from(["phonecut", "swipe", "up"])
+                .unwrap()
+                .command,
+            Commands::Swipe {
+                direction: SwipeDir::Up
+            }
+        );
+        assert_eq!(
+            Cli::try_parse_from(["phonecut", "key", "back"])
+                .unwrap()
+                .command,
+            Commands::Key { key: KeyName::Back }
+        );
+    }
+
+    #[test]
+    fn swipe_and_key_map_to_tool_arguments() {
+        assert_eq!(SwipeDir::Up.as_arg(), "up");
+        assert_eq!(SwipeDir::Down.as_arg(), "down");
+        assert_eq!(SwipeDir::Left.as_arg(), "left");
+        assert_eq!(SwipeDir::Right.as_arg(), "right");
+        assert_eq!(KeyName::Back.as_arg(), "back");
+        assert_eq!(KeyName::Home.as_arg(), "home");
+        assert_eq!(KeyName::Enter.as_arg(), "enter");
     }
 }

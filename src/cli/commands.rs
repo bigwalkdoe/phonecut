@@ -14,7 +14,9 @@ use tracing_subscriber::EnvFilter;
 
 use super::output::{error_text, print_text};
 use super::AppActionCmd;
+use super::KeyName;
 use super::Shell;
+use super::SwipeDir;
 
 pub fn init_tracing() {
     let _ = tracing_subscriber::fmt()
@@ -110,6 +112,30 @@ pub async fn cmd_devices() -> Result<()> {
 pub async fn cmd_completions(shell: Shell) -> Result<()> {
     print!("{}", super::completions::generate(shell));
     Ok(())
+}
+
+pub async fn cmd_swipe(device: Option<&str>, direction: SwipeDir) -> Result<()> {
+    let tools = ToolExecutor::new(Config::from_env()?);
+    let device = resolve_device(&tools, device).await?;
+    let result = call_tool(
+        &tools,
+        "mobile_swipe_or_key",
+        json!({"device_id": device, "direction": direction.as_arg()}),
+    )
+    .await?;
+    print_text(&result)
+}
+
+pub async fn cmd_key(device: Option<&str>, key: KeyName) -> Result<()> {
+    let tools = ToolExecutor::new(Config::from_env()?);
+    let device = resolve_device(&tools, device).await?;
+    let result = call_tool(
+        &tools,
+        "mobile_swipe_or_key",
+        json!({"device_id": device, "key": key.as_arg()}),
+    )
+    .await?;
+    print_text(&result)
 }
 
 pub async fn cmd_tree(device: Option<&str>, include_non_interactive: bool) -> Result<()> {
