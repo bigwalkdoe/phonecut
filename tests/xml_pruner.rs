@@ -1,5 +1,5 @@
-use tapmcp::driver::{RawUiNode, Rect};
-use tapmcp::pruner::prune_tree;
+use phonecut::driver::{RawUiNode, Rect};
+use phonecut::pruner::prune_tree;
 
 #[test]
 fn parses_hierarchy_and_prunes_end_to_end() {
@@ -13,7 +13,7 @@ fn parses_hierarchy_and_prunes_end_to_end() {
   </node>
 </hierarchy>"#;
 
-    let root = tapmcp::pruner::android_xml::parse_android_xml(xml).unwrap();
+    let root = phonecut::pruner::android_xml::parse_android_xml(xml).unwrap();
     let tree = prune_tree(root, 1080, 1920);
 
     assert_eq!(tree.root.class_name, "android.widget.Button");
@@ -118,7 +118,7 @@ fn realistic_fixture_prunes_and_assigns_contiguous_refs() {
         "/tests/fixtures/sample_ui.xml"
     ))
     .expect("read tests/fixtures/sample_ui.xml");
-    let root = tapmcp::pruner::android_xml::parse_android_xml(&xml).unwrap();
+    let root = phonecut::pruner::android_xml::parse_android_xml(&xml).unwrap();
     let tree = prune_tree(root, 1080, 1920);
 
     // No unmarked wrapper survives anywhere below the synthetic root.

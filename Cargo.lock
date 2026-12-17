@@ -83,7 +83,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "tapmcp"
+name = "phonecut"
 version = "0.1.0"
 dependencies = [
  "anyhow",
