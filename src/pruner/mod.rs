@@ -341,6 +341,19 @@ fn serialize_markdown(root: &RawUiNode, refs: &[(u32, Rect)]) -> String {
 /// assigns contiguous DFS-pre-order refs to clickable nodes and serializes a
 /// compact Markdown representation.
 pub fn prune_tree(root: RawUiNode, screen_w: i32, screen_h: i32) -> PrunedTree {
+    prune_tree_opts(root, screen_w, screen_h, false)
+}
+
+/// Like [`prune_tree`], but when `include_non_interactive` is true, stages 2
+/// (label hoisting) and 3 (structural flattening) and synthetic-root wrapping
+/// are skipped so wrappers and non-interactive labels are preserved. Stage 1
+/// culling and Stage 4 ref assignment/serialization always run.
+pub fn prune_tree_opts(
+    root: RawUiNode,
+    screen_w: i32,
+    screen_h: i32,
+    include_non_interactive: bool,
+) -> PrunedTree {
     let Some(root) = stage1_cull(root, screen_w, screen_h) else {
         return PrunedTree {
             root: empty_root(),
@@ -348,44 +361,47 @@ pub fn prune_tree(root: RawUiNode, screen_w: i32, screen_h: i32) -> PrunedTree {
             markdown: String::new(),
         };
     };
-    let root = stage2_hoist(root);
-    let roots = stage3_flatten(root);
-    let root = if roots.len() == 1 {
-        roots
-            .into_iter()
-            .next()
-            .expect("checked length")
-    } else if roots.is_empty() {
-        return PrunedTree {
-            root: empty_root(),
-            refs: Vec::new(),
-            markdown: String::new(),
-        };
+    let mut root = if include_non_interactive {
+        root
     } else {
-        let bounds = roots
-            .first()
-            .map(|node| node.bounds)
-            .unwrap_or_else(|| Rect {
-                x1: 0,
-                y1: 0,
-                x2: 0,
-                y2: 0,
-            });
-        RawUiNode {
-            class_name: "ViewGroup".to_string(),
-            resource_id: None,
-            text: None,
-            content_desc: None,
-            clickable: false,
-            enabled: true,
-            focused: false,
-            checked: None,
-            visible: true,
-            bounds,
-            children: roots,
+        let root = stage2_hoist(root);
+        let roots = stage3_flatten(root);
+        if roots.len() == 1 {
+            roots
+                .into_iter()
+                .next()
+                .expect("checked length")
+        } else if roots.is_empty() {
+            return PrunedTree {
+                root: empty_root(),
+                refs: Vec::new(),
+                markdown: String::new(),
+            };
+        } else {
+            let bounds = roots
+                .first()
+                .map(|node| node.bounds)
+                .unwrap_or_else(|| Rect {
+                    x1: 0,
+                    y1: 0,
+                    x2: 0,
+                    y2: 0,
+                });
+            RawUiNode {
+                class_name: "ViewGroup".to_string(),
+                resource_id: None,
+                text: None,
+                content_desc: None,
+                clickable: false,
+                enabled: true,
+                focused: false,
+                checked: None,
+                visible: true,
+                bounds,
+                children: roots,
+            }
         }
     };
-    let mut root = root;
     let mut refs = Vec::new();
     let mut next = 1;
     assign_refs(&mut root, &mut next, &mut refs);
@@ -1192,5 +1208,123 @@ mod tests {
                 y2: 0,
             }
         );
+    }
+
+    #[test]
+    fn prune_tree_opts_keep_non_interactive_preserves_wrappers_and_labels() {
+        let label = labeled(
+            "android.widget.TextView",
+            false,
+            Rect {
+                x1: 0,
+                y1: 0,
+                x2: 100,
+                y2: 40,
+            },
+            Some("Save"),
+            None,
+        );
+        let button = labeled(
+            "android.widget.Button",
+            true,
+            Rect {
+                x1: 0,
+                y1: 50,
+                x2: 100,
+                y2: 100,
+            },
+            None,
+            None,
+        );
+        let mut hidden = labeled(
+            "android.widget.TextView",
+            false,
+            Rect {
+                x1: 0,
+                y1: 90,
+                x2: 100,
+                y2: 120,
+            },
+            Some("Hidden"),
+            None,
+        );
+        hidden.visible = false;
+        let wrapper = with_children(
+            labeled(
+                "android.widget.LinearLayout",
+                false,
+                Rect {
+                    x1: 0,
+                    y1: 0,
+                    x2: 100,
+                    y2: 120,
+                },
+                None,
+                None,
+            ),
+            vec![label, button, hidden],
+        );
+        let root = with_children(
+            labeled(
+                "android.widget.FrameLayout",
+                false,
+                Rect {
+                    x1: 0,
+                    y1: 0,
+                    x2: 1080,
+                    y2: 1920,
+                },
+                None,
+                None,
+            ),
+            vec![wrapper],
+        );
+        let pruned = super::prune_tree_opts(root, 1080, 1920, true);
+        assert!(pruned.markdown.contains("FrameLayout"));
+        assert!(pruned.markdown.contains("LinearLayout"));
+        assert!(pruned.markdown.contains("TextView text=\"Save\""));
+        assert!(pruned.markdown.contains("[1] android.widget.Button"));
+        assert_eq!(pruned.refs.len(), 1);
+        assert!(
+            !pruned.markdown.contains("Hidden"),
+            "invisible node dropped"
+        );
+    }
+
+    #[test]
+    fn prune_tree_opts_default_matches_prune_tree() {
+        let make = || {
+            let button = labeled(
+                "android.widget.Button",
+                true,
+                Rect {
+                    x1: 0,
+                    y1: 0,
+                    x2: 100,
+                    y2: 100,
+                },
+                Some("Go"),
+                None,
+            );
+            with_children(
+                labeled(
+                    "android.widget.FrameLayout",
+                    false,
+                    Rect {
+                        x1: 0,
+                        y1: 0,
+                        x2: 100,
+                        y2: 200,
+                    },
+                    None,
+                    None,
+                ),
+                vec![button],
+            )
+        };
+        let a = super::prune_tree(make(), 1080, 1920);
+        let b = super::prune_tree_opts(make(), 1080, 1920, false);
+        assert_eq!(a.markdown, b.markdown);
+        assert_eq!(a.refs, b.refs);
     }
 }
