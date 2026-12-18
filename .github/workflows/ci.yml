@@ -46,3 +46,13 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo test --all-targets --locked
+
+  gitleaks:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: zricethezav/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
