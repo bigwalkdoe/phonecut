@@ -7,6 +7,7 @@ description = "Token-efficient mobile control MCP server and CLI for AI coding a
 license = "Apache-2.0"
 repository = "https://github.com/bigwalkdoe/phonecut"
 readme = "README.md"
+exclude = ["docs/superpowers/", "install.sh", "packaging/"]
 
 [lib]
 name = "phonecut"
