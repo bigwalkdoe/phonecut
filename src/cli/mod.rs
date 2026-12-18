@@ -79,6 +79,19 @@ enum Commands {
         #[arg(long)]
         no_annotate: bool,
     },
+    Frames {
+        /// Seconds to capture.
+        #[arg(long, default_value_t = 3)]
+        seconds: u32,
+        /// Frames per second (clamped to 1-10).
+        #[arg(long, default_value_t = 2)]
+        fps: u32,
+        /// Directory for frame_XXX.png files (default: ./frames).
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+        #[arg(long, default_value_t = 1024)]
+        max_dimension: u32,
+    },
     Logs {
         #[arg(long)]
         package: Option<String>,
@@ -203,6 +216,14 @@ pub async fn run() -> Result<()> {
             commands::cmd_screenshot(device.as_deref(), output, max_dimension, !no_annotate, json)
                 .await
         }
+        Commands::Frames {
+            seconds,
+            fps,
+            output,
+            max_dimension,
+        } => {
+            commands::cmd_frames(device.as_deref(), seconds, fps, output, max_dimension, json).await
+        }
         Commands::Logs {
             package,
             level,
@@ -288,6 +309,17 @@ mod tests {
                 output: Some(PathBuf::from("screen.png")),
                 max_dimension: 1024,
                 no_annotate: false
+            }
+        );
+        assert_eq!(
+            Cli::try_parse_from(["phonecut", "frames", "--seconds", "2", "--fps", "4"])
+                .unwrap()
+                .command,
+            Commands::Frames {
+                seconds: 2,
+                fps: 4,
+                output: None,
+                max_dimension: 1024
             }
         );
         assert_eq!(

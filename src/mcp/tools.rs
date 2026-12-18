@@ -126,6 +126,7 @@ impl ToolExecutor {
             "mobile_input_text" => Some(self.handle_input_text(args).await),
             "mobile_swipe_or_key" => Some(self.handle_swipe_or_key(args).await),
             "mobile_stay_awake" => Some(self.handle_stay_awake(args).await),
+            "mobile_capture_frames" => Some(self.handle_capture_frames(args).await),
             _ => None,
         };
         result.map(|r| match r {
@@ -255,6 +256,33 @@ impl ToolExecutor {
         Ok(ToolResult::text(text))
     }
 
+    async fn handle_capture_frames(&self, args: Value) -> Result<ToolResult> {
+        let args: CaptureFramesArgs = parse_args(args)?;
+        let device_id = self.resolve_device(args.device_id.as_deref()).await?;
+        let driver = self.driver_for(&device_id);
+        let screen_size = driver.screen_size(&device_id).await?;
+        let fps = args.fps.clamp(1, 10);
+        let count = (args.duration_seconds.max(1) * fps).min(60) as usize;
+        let interval = Duration::from_millis(u64::from(1000 / fps));
+
+        let mut content = Vec::with_capacity(count);
+        for index in 0..count {
+            let png = driver.screenshot_png(&device_id).await?;
+            let frame = vision::annotate(&png, &[], screen_size, args.max_dimension, false)?;
+            content.push(ToolContent::Image {
+                data: base64::engine::general_purpose::STANDARD.encode(frame),
+                mime_type: "image/png".to_string(),
+            });
+            if index + 1 < count {
+                tokio::time::sleep(interval).await;
+            }
+        }
+        Ok(ToolResult {
+            content,
+            is_error: false,
+        })
+    }
+
     async fn handle_tap(&self, args: Value) -> Result<ToolResult> {
         let args: TapArgs = parse_args(args)?;
         let device_id = self.resolve_device(args.device_id.as_deref()).await?;
@@ -379,6 +407,12 @@ fn tool_definitions() -> Vec<ToolDefinition> {
                 "Keep the device screen awake while it is powered, or restore normal sleep.",
             input_schema: schema_for::<StayAwakeArgs>(),
         },
+        ToolDefinition {
+            name: "mobile_capture_frames",
+            description:
+                "Capture a short burst of screenshots as a frame sequence (poor man's video for display-only content).",
+            input_schema: schema_for::<CaptureFramesArgs>(),
+        },
     ]
 }
 
@@ -487,6 +521,28 @@ pub struct StayAwakeArgs {
     #[serde(default)]
     pub device_id: Option<String>,
     pub enabled: bool,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct CaptureFramesArgs {
+    #[serde(default)]
+    pub device_id: Option<String>,
+    /// How many seconds to capture for.
+    #[serde(default = "default_frame_seconds")]
+    pub duration_seconds: u32,
+    /// Frames per second, clamped to 1..=10.
+    #[serde(default = "default_frame_fps")]
+    pub fps: u32,
+    #[serde(default = "default_max_dimension")]
+    pub max_dimension: u32,
+}
+
+fn default_frame_seconds() -> u32 {
+    3
+}
+
+fn default_frame_fps() -> u32 {
+    2
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -925,6 +981,40 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn capture_frames_returns_multiple_images() {
+        let android = Arc::new(MockDriver {
+            devices: vec![device(Platform::Android, "emulator-5554")],
+            png: sample_png(4, 4),
+            ..Default::default()
+        });
+        let ios = Arc::new(MockDriver::default());
+        let (tools, android, _) = tools_with(android, ios);
+
+        let result = tools
+            .call(
+                "mobile_capture_frames",
+                json!({"duration_seconds": 1, "fps": 3}),
+            )
+            .await
+            .expect("result");
+
+        assert!(!result.is_error, "unexpected error: {result:?}");
+        assert_eq!(result.content.len(), 3);
+        assert!(result
+            .content
+            .iter()
+            .all(|c| matches!(c, ToolContent::Image { .. })));
+        let calls = android.calls();
+        assert_eq!(
+            calls
+                .iter()
+                .filter(|c| *c == "screenshot_png:emulator-5554")
+                .count(),
+            3
+        );
+    }
+
+    #[tokio::test]
     async fn stay_awake_tool_calls_driver() {
         let (tools, android, _) =
             tools_with_devices(vec![device(Platform::Android, "emulator-5554")], vec![]);
@@ -959,6 +1049,7 @@ mod tests {
                 "mobile_input_text",
                 "mobile_swipe_or_key",
                 "mobile_stay_awake",
+                "mobile_capture_frames",
             ]
         );
         for t in tools {

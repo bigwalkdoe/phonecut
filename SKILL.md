@@ -44,6 +44,7 @@ Token-efficient mobile control for AI agents. Two ways in:
 | Swipe / key | `phonecut swipe up` / `phonecut key back` | `mobile_swipe_or_key` |
 | Logs | `phonecut logs --level error --tail 50` | `mobile_get_logs` |
 | Screenshot | `phonecut screenshot -o out.png` | `mobile_screenshot` |
+| Frame burst | `phonecut frames --seconds 2 -o dir/` | `mobile_capture_frames` |
 | App control | `phonecut app launch <pkg>` | `mobile_app_control` |
 | Stay awake | `phonecut app stay-awake on` | `mobile_stay_awake` |
 
