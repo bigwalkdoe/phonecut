@@ -205,7 +205,7 @@ An explicit `device_id` is passed through to the backend selected by ID shape (3
 
 ---
 
-## 5. Exact MCP Tools Specification (9 Tools)
+## 5. Exact MCP Tools Specification (10 Tools)
 Both the MCP server (`tools/call`) and CLI subcommands delegate to a unified `ToolExecutor` struct. Any state-mutating action (`tap`, `input_text`, `swipe_or_key`, `app_control`) sleeps `config.settle_ms` (default `400ms`) after execution before returning. `device_id` is optional on every tool and auto-resolved via `DriverManager`.
 
 ### Tool 1: `mobile_list_devices`
@@ -294,6 +294,15 @@ Both the MCP server (`tools/call`) and CLI subcommands delegate to a unified `To
 * **Platform Commands:**
   * **Android:** `adb -s <id> shell svc power stayon true|false` (CLI: `phonecut app stay-awake on|off`).
   * **iOS:** Unsupported (`idb` has no equivalent); returns an error.
+
+### Tool 10: `mobile_capture_frames`
+* **Description:** `Capture a short burst of screenshots as a frame sequence (poor man's video for display-only content).`
+* **Parameters:**
+  * `device_id`: `string?` (auto-resolved when omitted)
+  * `duration_seconds`: `u32` (default `3`)
+  * `fps`: `u32` (default `2`, clamped to 1..=10; max 60 frames)
+  * `max_dimension`: `u32` (default `1024`)
+* **Behavior:** Repeatedly captures `screencap` frames for the requested duration and returns each as an MCP image content block. Intended for content the accessibility tree cannot express (canvas, video, images). `adb shell screenrecord` is not used because it is unavailable or unreliable on many devices; frames can be assembled into a video on the host with `ffmpeg`. Secure (FLAG_SECURE) windows capture as black by design. CLI: `phonecut frames --seconds 2 --fps 2 -o <dir>`.
 
 ---
 

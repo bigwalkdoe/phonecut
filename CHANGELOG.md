@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `mobile_capture_frames` MCP tool and `phonecut frames` CLI command: a timed
+  screencap burst returned as image content, for content the UI tree can't
+  express (video, images, canvas). Frames can be assembled into a video with
+  ffmpeg on the host.
+
 ## [0.4.0] - 2026-12-19
 
 ### Added

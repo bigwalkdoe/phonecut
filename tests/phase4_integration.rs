@@ -237,6 +237,7 @@ async fn serve_stdio_end_to_end_with_fake_adb_and_simctl() {
     names.sort();
     let mut expected = vec![
         "mobile_app_control",
+        "mobile_capture_frames",
         "mobile_get_logs",
         "mobile_get_ui_tree",
         "mobile_input_text",

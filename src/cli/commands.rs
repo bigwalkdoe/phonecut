@@ -416,6 +416,56 @@ pub async fn cmd_screenshot(
     Ok(())
 }
 
+pub async fn cmd_frames(
+    device: Option<&str>,
+    seconds: u32,
+    fps: u32,
+    output: Option<PathBuf>,
+    max_dimension: u32,
+    json: bool,
+) -> Result<()> {
+    reject_json_for_binary(json, "frames")?;
+    let tools = ToolExecutor::new(Config::from_env()?);
+    let device = resolved_device(&tools, device, json).await?;
+    let result = call_tool(
+        &tools,
+        "mobile_capture_frames",
+        json!({
+            "device_id": device,
+            "duration_seconds": seconds,
+            "fps": fps,
+            "max_dimension": max_dimension,
+        }),
+    )
+    .await?;
+    if result.is_error {
+        bail!("{}", error_text(&result));
+    }
+    let dir = output.unwrap_or_else(|| PathBuf::from("frames"));
+    fs::create_dir_all(&dir)
+        .with_context(|| format!("creating frames directory {}", dir.display()))?;
+    let mut written = 0_usize;
+    for content in &result.content {
+        let ToolContent::Image { data, mime_type } = content else {
+            continue;
+        };
+        if mime_type != "image/png" {
+            continue;
+        }
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(data)
+            .context("decoding frame PNG")?;
+        written += 1;
+        let path = dir.join(format!("frame_{written:03}.png"));
+        fs::write(&path, bytes).with_context(|| format!("writing frame to {}", path.display()))?;
+        println!("saved: {}", path.display());
+    }
+    if written == 0 {
+        bail!("frames capture did not return any PNG frames");
+    }
+    Ok(())
+}
+
 pub async fn cmd_logs(
     device: Option<&str>,
     package: Option<&str>,

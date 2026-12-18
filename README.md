@@ -51,6 +51,7 @@ The MCP server exposes 8 tools:
 | **Set of Mark Screenshots** | Captures downscaled PNGs overlaid with `[ref_id]` bounding boxes. |
 | **Guardrails** | Blocks agents from interacting with settings, wallets, or banking apps (`PHONECUT_DENY_PACKAGES`). |
 | **Stay Awake** | Keeps the screen on while the device is powered (`phonecut app stay-awake on|off`, `mobile_stay_awake`) so long agent runs don't hit the lock screen. |
+| **Frame Capture** | Short screencap bursts as image sequences (`phonecut frames`, `mobile_capture_frames`) for video/images the UI tree can't express; assemble with ffmpeg. |
 | **Shell** | rustyline based shell with persistent history and command name tab completion; MSRV CI job; gitleaks secret scanning. |
 
 ## 📊 Measured token efficiency
