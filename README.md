@@ -107,13 +107,15 @@ phonecut logs --package com.acme.app --level error --tail 50
 # Config and ref cache
 phonecut config show
 phonecut config validate
-phonecut refs list
-phonecut refs clear            # or: phonecut refs clear --device <id>
+phonecut refs list            # table; --json for {"path":..., "refs":[...]}
+phonecut refs clear           # all devices; --device <id> for one; --json for count
 
 # Shell completions (redirect or install as appropriate)
 phonecut completions bash > ~/.local/share/bash-completion/completions/phonecut
 
-# Interactive shell: per-line errors keep it open; exit to quit
+# Interactive shell: command-name tab completion, persistent history at
+# $XDG_STATE_HOME/phonecut/history (falling back to session-only history).
+# Per-line errors keep it open; exit to quit.
 phonecut shell
 ```
 
