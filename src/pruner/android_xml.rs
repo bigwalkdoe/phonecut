@@ -3,6 +3,8 @@ use quick_xml::XmlVersion;
 
 use crate::driver::{RawUiNode, Rect};
 
+use super::normalize_resource_id;
+
 const NODE: &[u8] = b"node";
 
 /// Parse an Android `uiautomator` XML dump into its root `RawUiNode`.
@@ -90,6 +92,7 @@ fn attach_node(
 fn node_from_start(start: &BytesStart<'_>) -> anyhow::Result<RawUiNode> {
     let mut class_name: Option<String> = None;
     let mut resource_id: Option<String> = None;
+    let mut package: Option<String> = None;
     let mut text: Option<String> = None;
     let mut content_desc: Option<String> = None;
     let mut clickable = false;
@@ -113,6 +116,7 @@ fn node_from_start(start: &BytesStart<'_>) -> anyhow::Result<RawUiNode> {
         match key {
             b"class" => class_name = Some(value),
             b"resource-id" => resource_id = optional_non_empty(value),
+            b"package" => package = optional_non_empty(value),
             b"text" => text = optional_non_empty(value),
             b"content-desc" => content_desc = optional_non_empty(value),
             b"clickable" => clickable = parse_bool(&value, "clickable")?,
@@ -129,6 +133,7 @@ fn node_from_start(start: &BytesStart<'_>) -> anyhow::Result<RawUiNode> {
     let bounds =
         bounds.ok_or_else(|| anyhow::anyhow!("<node> missing required bounds attribute"))?;
     let class_name = class_name.unwrap_or_else(|| "android.view.View".to_string());
+    let resource_id = normalize_resource_id(resource_id, package.as_deref());
 
     Ok(RawUiNode {
         class_name,
@@ -225,7 +230,7 @@ mod tests {
 
         assert_eq!(root.class_name, "android.widget.FrameLayout");
         assert_eq!(root.text.as_deref(), Some("Root"));
-        assert_eq!(root.resource_id.as_deref(), Some("com.example:id/root"));
+        assert_eq!(root.resource_id.as_deref(), Some("root"));
         assert_eq!(root.content_desc.as_deref(), Some("RootDesc"));
         assert!(!root.clickable);
         assert!(root.enabled);
@@ -245,7 +250,7 @@ mod tests {
         let child = &root.children[0];
         assert_eq!(child.class_name, "android.widget.Button");
         assert_eq!(child.text.as_deref(), Some("Save"));
-        assert_eq!(child.resource_id.as_deref(), Some("com.example:id/save"));
+        assert_eq!(child.resource_id.as_deref(), Some("save"));
         assert!(child.clickable);
         assert_eq!(
             child.bounds,
@@ -257,6 +262,28 @@ mod tests {
             }
         );
         assert!(child.children.is_empty());
+    }
+
+    #[test]
+    fn strips_matching_package_prefix_and_keeps_other_resource_ids() {
+        let xml = r#"<hierarchy>
+  <node index="0" text="" resource-id="com.example:id/save" class="android.widget.FrameLayout" package="com.example" content-desc="" bounds="[0,0][100,100]">
+    <node index="1" text="" resource-id="android:id/icon" class="android.widget.ImageView" package="com.example" content-desc="" bounds="[0,0][10,10]" />
+    <node index="2" text="" resource-id="com.other:id/foo" class="android.widget.ImageView" package="com.example" content-desc="" bounds="[0,0][10,10]" />
+  </node>
+</hierarchy>"#;
+
+        let root = parse_android_xml(xml).unwrap();
+
+        assert_eq!(root.resource_id.as_deref(), Some("save"));
+        assert_eq!(
+            root.children[0].resource_id.as_deref(),
+            Some("android:id/icon")
+        );
+        assert_eq!(
+            root.children[1].resource_id.as_deref(),
+            Some("com.other:id/foo")
+        );
     }
 
     #[test]

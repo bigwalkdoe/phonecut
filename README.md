@@ -82,6 +82,7 @@ When a single device or simulator is connected, `--device` can be omitted:
 phonecut devices
 
 # Dump pruned interactive UI tree with [ref_id] tags
+# (resource IDs are emitted without package prefixes, e.g. res="email_input")
 phonecut tree
 phonecut tree --refs          # append a ref summary table
 phonecut --json tree          # {"markdown":..., "refs":[[id,x1,y1,x2,y2],...]}
