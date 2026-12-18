@@ -80,6 +80,11 @@ curl -fsSL https://raw.githubusercontent.com/bigwalkdoe/phonecut/main/install.sh
 Installs the latest release binary to `~/.local/bin`. Override with
 `PHONECUT_INSTALL_DIR`, or pin a version with `PHONECUT_VERSION=v0.4.0`.
 
+Or with Homebrew:
+```bash
+brew install bigwalkdoe/tap/phonecut
+```
+
 ### Build from source
 ```bash
 git clone https://github.com/bigwalkdoe/phonecut.git
