@@ -239,6 +239,7 @@ Both the MCP server (`tools/call`) and CLI subcommands delegate to a unified `To
   * `include_non_interactive`: `bool` (optional, default `false`)
 * **Platform Commands:**
   * **Android:** `adb -s <id> exec-out uiautomator dump /dev/tty` (strip trailing `UI hierchary dumped to: /dev/tty` text if present) + foreground activity via `adb -s <id> shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'`.
+    * Must be `exec-out`, not `shell`: `uiautomator` writes the XML to `/dev/tty`, and through `adb shell` the device has no tty, so the dump is silently lost (only the status line comes back). See `docs/android-ui-dump.md`.
   * **iOS:** `idb ui describe-all --udid <id> --json`.
 
 ### Tool 4: `mobile_screenshot`
