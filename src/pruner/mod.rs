@@ -3,6 +3,39 @@ pub mod ios_json;
 
 use crate::driver::{RawUiNode, Rect};
 
+/// Strip an Android/iOS resource-id namespace prefix at parse time.
+///
+/// Android passes the node's `package` attribute: the exact `<package>:id/`
+/// prefix is stripped, and any other form is left unchanged. When no package
+/// is available, a dotted `:id/` prefix (for example `com.example:id/foo`) is
+/// stripped; undotted framework IDs such as `android:id/icon` stay intact.
+/// Empty remainders become `None`.
+pub(crate) fn normalize_resource_id(
+    resource_id: Option<String>,
+    package: Option<&str>,
+) -> Option<String> {
+    let resource_id = resource_id?;
+    if resource_id.trim().is_empty() {
+        return None;
+    }
+
+    let remainder = match package.filter(|package| !package.trim().is_empty()) {
+        Some(package) => resource_id
+            .strip_prefix(package)
+            .and_then(|rest| rest.strip_prefix(":id/")),
+        None => resource_id
+            .split_once(":id/")
+            .filter(|(prefix, _)| prefix.contains('.'))
+            .map(|(_, rest)| rest),
+    };
+
+    match remainder {
+        Some(rest) if rest.trim().is_empty() => None,
+        Some(rest) => Some(rest.to_string()),
+        None => Some(resource_id),
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct PrunedTree {
     pub root: RawUiNode,
@@ -1344,5 +1377,75 @@ mod tests {
         let b = super::prune_tree_opts(make(), 1080, 1920, false);
         assert_eq!(a.markdown, b.markdown);
         assert_eq!(a.refs, b.refs);
+    }
+
+    #[test]
+    fn normalize_resource_id_strips_matching_package_prefix() {
+        assert_eq!(
+            super::normalize_resource_id(Some("com.example:id/foo".into()), Some("com.example")),
+            Some("foo".into())
+        );
+        assert_eq!(
+            super::normalize_resource_id(
+                Some("com.example:id/email_input".into()),
+                Some("com.example")
+            ),
+            Some("email_input".into())
+        );
+        assert_eq!(
+            super::normalize_resource_id(None, Some("com.example")),
+            None
+        );
+    }
+
+    #[test]
+    fn normalize_resource_id_leaves_non_matching_ids_unchanged() {
+        assert_eq!(
+            super::normalize_resource_id(Some("com.other:id/foo".into()), Some("com.example")),
+            Some("com.other:id/foo".into())
+        );
+        assert_eq!(
+            super::normalize_resource_id(Some("com.example:id/foo".into()), Some("com.other")),
+            Some("com.example:id/foo".into())
+        );
+        assert_eq!(
+            super::normalize_resource_id(Some("save".into()), None),
+            Some("save".into())
+        );
+    }
+
+    #[test]
+    fn normalize_resource_id_returns_none_for_empty_remainder() {
+        assert_eq!(
+            super::normalize_resource_id(Some("com.example:id/".into()), Some("com.example")),
+            None
+        );
+        assert_eq!(
+            super::normalize_resource_id(Some("com.example:id/".into()), None),
+            None
+        );
+    }
+
+    #[test]
+    fn normalize_resource_id_ios_heuristic_only_strips_dotted_prefix_without_package() {
+        assert_eq!(
+            super::normalize_resource_id(Some("com.example.app:id/foo".into()), None),
+            Some("foo".into())
+        );
+        assert_eq!(
+            super::normalize_resource_id(Some("android:id/icon".into()), None),
+            Some("android:id/icon".into())
+        );
+        assert_eq!(
+            super::normalize_resource_id(Some("android:id/icon".into()), Some("com.example")),
+            Some("android:id/icon".into())
+        );
+        assert_eq!(
+            super::normalize_resource_id(
+                Some("com.example:id/foo".into()),
+                Some("com.example.app")
+            ),
+            Some("com.example:id/foo".into())
+        );
     }
 }
