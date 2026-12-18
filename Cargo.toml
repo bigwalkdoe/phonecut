@@ -30,6 +30,7 @@ ab_glyph = "0.2"
 base64 = "0.22"
 globset = "0.4"
 dirs = "5.0"
+rustyline = { version = "14", default-features = false, features = ["custom-bindings", "with-file-history"] }
 quick-xml = "0.41"
 anyhow = "1.0"
 thiserror = "2.0"
