@@ -1,5 +1,15 @@
 # Android UI dumps: why `exec-out` and not `shell`
 
+## Prerequisites
+
+A USB cable alone is not enough. USB debugging must be enabled in the
+phone's developer options (and the RSA prompt accepted), otherwise `adb
+devices` shows the phone as `unauthorized` or not at all, and every dump
+fails before it starts. `phonecut` reports such devices explicitly with a
+hint instead of handing their ids to adb.
+
+## Background
+
 `uiautomator dump` writes its XML to the file you pass it. When that file is
 `/dev/tty`, the write only reaches adb's stdout if the device side actually has
 a tty attached to the adb transport.

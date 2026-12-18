@@ -368,13 +368,33 @@ impl DriverManager {
                 Ok(mut found) => devices.append(&mut found),
                 Err(err) => tracing::warn!("ios device discovery failed: {err:#}"),
             }
-            return match devices.len() {
+            // adb lists devices it cannot drive yet (e.g. USB debugging off or
+            // the RSA prompt not accepted); report them with a useful hint
+            // instead of handing their ids to later adb calls.
+            let (not_ready, mut ready): (Vec<_>, Vec<_>) = devices.into_iter().partition(|d| {
+                d.platform == Platform::Android
+                    && matches!(
+                        d.state.to_ascii_lowercase().as_str(),
+                        "unauthorized" | "offline" | "no permissions"
+                    )
+            });
+            if ready.is_empty() && !not_ready.is_empty() {
+                let described: Vec<String> = not_ready
+                    .iter()
+                    .map(|d| format!("{} ({})", d.device_id, d.state))
+                    .collect();
+                anyhow::bail!(
+                    "Android device(s) connected but not ready: {}. Enable USB debugging in developer options and accept the RSA prompt on the phone (or run 'phonecut doctor').",
+                    described.join(", ")
+                );
+            }
+            return match ready.len() {
                 0 => anyhow::bail!(
-                    "No active Android devices or booted iOS Simulators found. Run 'phonecut doctor' to check your setup."
+                    "No active Android devices or booted iOS Simulators found. If your phone is connected via USB, enable USB debugging in developer options and accept the RSA prompt. Run 'phonecut doctor' to check your setup."
                 ),
-                1 => Ok(devices.remove(0).device_id),
+                1 => Ok(ready.remove(0).device_id),
                 _ => {
-                    let ids: Vec<&str> = devices.iter().map(|d| d.device_id.as_str()).collect();
+                    let ids: Vec<&str> = ready.iter().map(|d| d.device_id.as_str()).collect();
                     anyhow::bail!(
                         "Multiple devices/simulators are connected: {}. Specify device_id with one of these ids.",
                         ids.join(", ")

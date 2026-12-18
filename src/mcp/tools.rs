@@ -849,6 +849,26 @@ mod tests {
         let text = result.content[0].text();
         assert!(text.contains("No active Android devices or booted iOS Simulators found"));
         assert!(text.contains("phonecut doctor"));
+        assert!(
+            text.contains("USB debugging"),
+            "should hint at USB debugging: {text}"
+        );
+    }
+
+    #[tokio::test]
+    async fn omitted_device_id_errors_when_android_device_is_unauthorized() {
+        let mut unauthorized = device(Platform::Android, "5H75BEQCNRTKLV5L");
+        unauthorized.state = "unauthorized".to_string();
+        let (tools, _, _) = tools_with_devices(vec![unauthorized], vec![]);
+        let result = tools
+            .call("mobile_tap", json!({"x": 1, "y": 2}))
+            .await
+            .expect("result");
+        assert!(result.is_error);
+        let text = result.content[0].text();
+        assert!(text.contains("unauthorized"), "got: {text}");
+        assert!(text.contains("5H75BEQCNRTKLV5L"), "got: {text}");
+        assert!(text.contains("USB debugging"), "got: {text}");
     }
 
     #[tokio::test]
