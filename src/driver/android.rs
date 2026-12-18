@@ -236,8 +236,18 @@ impl DeviceDriver for AndroidDriver {
     }
 
     async fn dump_ui_tree(&self, device_id: &str) -> Result<(String, RawUiNode)> {
+        // `exec-out` (not `shell`): uiautomator writes the XML to /dev/tty, and
+        // only exec-out wires that to adb's stdout. Through `shell` the device
+        // has no tty and the dump silently comes back empty.
         let xml = self
-            .run_string(&["-s", device_id, "shell", "uiautomator", "dump", "/dev/tty"])
+            .run_string(&[
+                "-s",
+                device_id,
+                "exec-out",
+                "uiautomator",
+                "dump",
+                "/dev/tty",
+            ])
             .await
             .with_context(|| format!("dumping uiautomator hierarchy for {device_id}"))?;
         let root = parse_android_xml(&xml)
@@ -628,6 +638,24 @@ esac
                 x2: 400,
                 y2: 200,
             }
+        );
+    }
+
+    #[tokio::test]
+    async fn dump_ui_tree_uses_exec_out_for_uiautomator() {
+        // adb shell runs the dump inside a shell whose /dev/tty is not wired to
+        // adb's stdout, so the XML is lost; exec-out attaches stdout directly.
+        let fake = FakeAdb::new(XML, LOGCAT, SCREENSHOT);
+        let driver = AndroidDriver::with_adb(fake.script.clone());
+        driver.dump_ui_tree("emulator-5554").await.unwrap();
+        let log = fake.logged();
+        assert!(
+            log.contains("exec-out uiautomator dump /dev/tty"),
+            "expected exec-out uiautomator dump, got: {log}"
+        );
+        assert!(
+            !log.contains("shell uiautomator dump"),
+            "uiautomator dump must not run through adb shell: {log}"
         );
     }
 
