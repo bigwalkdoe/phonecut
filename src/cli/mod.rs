@@ -3,6 +3,7 @@ pub mod completions;
 pub mod config_cmd;
 pub mod output;
 pub mod refs;
+pub mod shell;
 
 use anyhow::Result;
 use clap::{Parser, Subcommand};
@@ -46,6 +47,10 @@ enum Commands {
         #[command(subcommand)]
         command: RefsCmd,
     },
+    Shell {
+        #[arg(long)]
+        device: Option<String>,
+    },
     Tree {
         #[arg(long)]
         include_non_interactive: bool,
@@ -84,7 +89,7 @@ enum Commands {
     },
 }
 
-#[derive(Debug, PartialEq, Subcommand)]
+#[derive(Debug, Clone, PartialEq, Subcommand)]
 pub enum AppActionCmd {
     Launch { target: String },
     Stop { target: String },
@@ -171,6 +176,7 @@ pub async fn run() -> Result<()> {
         Commands::Key { key } => commands::cmd_key(device.as_deref(), key, json).await,
         Commands::Config { command } => commands::cmd_config(command).await,
         Commands::Refs { command } => commands::cmd_refs(command).await,
+        Commands::Shell { device } => commands::cmd_shell(device).await,
         Commands::Tree {
             include_non_interactive,
             refs,
@@ -387,6 +393,22 @@ mod tests {
             Commands::Tree {
                 include_non_interactive: false,
                 refs: false
+            }
+        );
+    }
+
+    #[test]
+    fn cli_parses_shell_command() {
+        assert_eq!(
+            Cli::try_parse_from(["phonecut", "shell"]).unwrap().command,
+            Commands::Shell { device: None }
+        );
+        assert_eq!(
+            Cli::try_parse_from(["phonecut", "shell", "--device", "emulator-5554"])
+                .unwrap()
+                .command,
+            Commands::Shell {
+                device: Some("emulator-5554".to_string())
             }
         );
     }
