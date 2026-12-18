@@ -78,15 +78,21 @@ If you prefer manual configuration, add `phonecut` to your agent's MCP config:
 When a single device or simulator is connected, `--device` can be omitted:
 
 ```bash
-# List connected Android devices and booted iOS Simulators
+# List connected devices (table; add --json for the raw array)
 phonecut devices
 
 # Dump pruned interactive UI tree with [ref_id] tags
 phonecut tree
+phonecut tree --refs          # append a ref summary table
+phonecut --json tree          # {"markdown":..., "refs":[[id,x1,y1,x2,y2],...]}
 
 # Tap element [3] or type text into element [1] and submit
 phonecut tap 3
 phonecut type 1 "dev@acme.com" --submit
+
+# Swipe / press hardware keys
+phonecut swipe down
+phonecut key back
 
 # Launch app, open deep link, or clear app data
 phonecut app launch com.acme.app
@@ -96,7 +102,23 @@ phonecut app clear com.acme.app
 # Capture Set-of-Mark annotated screenshot or tail error logs
 phonecut screenshot -o screen.png
 phonecut logs --package com.acme.app --level error --tail 50
+
+# Config and ref cache
+phonecut config show
+phonecut config validate
+phonecut refs list
+phonecut refs clear            # or: phonecut refs clear --device <id>
+
+# Shell completions (redirect or install as appropriate)
+phonecut completions bash > ~/.local/share/bash-completion/completions/phonecut
+
+# Interactive shell: per-line errors keep it open; exit to quit
+phonecut shell
 ```
+
+All action commands accept `--json` (global, before or after the subcommand) for scriptable `{"ok":true,"output":...}` / `{"ok":false,"error":...}` output. `screenshot` stays binary and rejects `--json`.
+
+The interactive shell uses a minimal line reader; persistent history and tab completion are not included in this release.
 
 ---
 

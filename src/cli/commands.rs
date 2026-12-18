@@ -183,6 +183,10 @@ pub async fn cmd_refs(command: RefsCmd) -> Result<()> {
     Ok(())
 }
 
+pub async fn cmd_shell(device: Option<String>) -> Result<()> {
+    super::shell::run(device).await
+}
+
 pub async fn cmd_tree(
     device: Option<&str>,
     include_non_interactive: bool,
