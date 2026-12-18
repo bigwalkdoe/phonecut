@@ -33,7 +33,6 @@ dirs = "5.0"
 rustyline = { version = "14", default-features = false, features = ["custom-bindings", "with-file-history"] }
 quick-xml = "0.41"
 anyhow = "1.0"
-thiserror = "2.0"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 
