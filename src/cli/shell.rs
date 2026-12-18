@@ -215,7 +215,7 @@ async fn execute(cmd: &ShellCmd, device: Option<&str>) -> Result<()> {
         ShellCmd::Logs { package } => {
             commands::cmd_logs(device, package.as_deref(), "error", 50, false).await
         }
-        ShellCmd::Refs => commands::cmd_refs(RefsCmd::List).await,
+        ShellCmd::Refs => commands::cmd_refs(RefsCmd::List, false).await,
         ShellCmd::Device(_) | ShellCmd::Help | ShellCmd::Exit => Ok(()),
     }
 }
