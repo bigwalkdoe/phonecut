@@ -466,3 +466,266 @@ fn direct_cli_missing_cache_mentions_tree() {
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(stderr.contains("phonecut tree"), "stderr: {stderr}");
 }
+
+#[test]
+fn refs_list_json_empty_cache() {
+    let dir = tempfile::tempdir().unwrap();
+    let cache = dir.path().join("refs.json");
+    let home = dir.path().join("home");
+    fs::create_dir_all(&home).unwrap();
+    let config = dir.path().join("config.json");
+    fs::write(&config, r#"{"settle_ms":0}"#).unwrap();
+
+    let out = bin()
+        .arg("refs")
+        .arg("list")
+        .arg("--json")
+        .env("PHONECUT_CACHE_PATH", &cache)
+        .env("PHONECUT_CONFIG", &config)
+        .env("HOME", &home)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "stdout: {} stderr: {}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let value: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(value["path"], cache.display().to_string());
+    assert_eq!(value["refs"].as_array().unwrap().len(), 0);
+}
+
+#[test]
+fn refs_list_json_before_and_after_subcommand() {
+    let dir = tempfile::tempdir().unwrap();
+    let cache = dir.path().join("refs.json");
+    let home = dir.path().join("home");
+    fs::create_dir_all(&home).unwrap();
+    let config = dir.path().join("config.json");
+    fs::write(&config, r#"{"settle_ms":0}"#).unwrap();
+
+    // Pre-populate the cache.
+    let store: serde_json::Value = serde_json::json!({
+        "emulator-5554": [
+            {"ref_id": 1, "x1": 100, "y1": 100, "x2": 300, "y2": 200}
+        ]
+    });
+    fs::write(&cache, serde_json::to_string(&store).unwrap()).unwrap();
+
+    for args in [["refs", "list", "--json"], ["--json", "refs", "list"]] {
+        let out = bin()
+            .args(args)
+            .env("PHONECUT_CACHE_PATH", &cache)
+            .env("PHONECUT_CONFIG", &config)
+            .env("HOME", &home)
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "args: {:?} stdout: {} stderr: {}",
+            args,
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        let value: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+        assert_eq!(value["path"], cache.display().to_string());
+        let refs = value["refs"].as_array().unwrap();
+        assert_eq!(refs.len(), 1);
+        assert_eq!(refs[0]["device"], "emulator-5554");
+        assert_eq!(refs[0]["ref_id"], 1);
+        assert_eq!(refs[0]["x1"], 100);
+        assert_eq!(refs[0]["y1"], 100);
+        assert_eq!(refs[0]["x2"], 300);
+        assert_eq!(refs[0]["y2"], 200);
+    }
+}
+
+#[test]
+fn refs_clear_json_all_devices() {
+    let dir = tempfile::tempdir().unwrap();
+    let cache = dir.path().join("refs.json");
+    let home = dir.path().join("home");
+    fs::create_dir_all(&home).unwrap();
+    let config = dir.path().join("config.json");
+    fs::write(&config, r#"{"settle_ms":0}"#).unwrap();
+
+    let store: serde_json::Value = serde_json::json!({
+        "emulator-5554": [
+            {"ref_id": 1, "x1": 100, "y1": 100, "x2": 300, "y2": 200}
+        ],
+        "00000000-0000-0000-0000-000000000001": [
+            {"ref_id": 1, "x1": 1, "y1": 1, "x2": 2, "y2": 3}
+        ]
+    });
+    fs::write(&cache, serde_json::to_string(&store).unwrap()).unwrap();
+
+    let out = bin()
+        .arg("refs")
+        .arg("clear")
+        .arg("--json")
+        .env("PHONECUT_CACHE_PATH", &cache)
+        .env("PHONECUT_CONFIG", &config)
+        .env("HOME", &home)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "stdout: {} stderr: {}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let value: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(value["ok"], true);
+    assert_eq!(value["cleared"], 2);
+    assert!(value["device"].is_null());
+}
+
+#[test]
+fn refs_clear_json_single_device() {
+    let dir = tempfile::tempdir().unwrap();
+    let cache = dir.path().join("refs.json");
+    let home = dir.path().join("home");
+    fs::create_dir_all(&home).unwrap();
+    let config = dir.path().join("config.json");
+    fs::write(&config, r#"{"settle_ms":0}"#).unwrap();
+
+    let store: serde_json::Value = serde_json::json!({
+        "emulator-5554": [
+            {"ref_id": 1, "x1": 100, "y1": 100, "x2": 300, "y2": 200},
+            {"ref_id": 2, "x1": 100, "y1": 220, "x2": 300, "y2": 280}
+        ],
+        "00000000-0000-0000-0000-000000000001": [
+            {"ref_id": 1, "x1": 1, "y1": 1, "x2": 2, "y2": 3}
+        ]
+    });
+    fs::write(&cache, serde_json::to_string(&store).unwrap()).unwrap();
+
+    let out = bin()
+        .arg("refs")
+        .arg("clear")
+        .arg("--device")
+        .arg("emulator-5554")
+        .arg("--json")
+        .env("PHONECUT_CACHE_PATH", &cache)
+        .env("PHONECUT_CONFIG", &config)
+        .env("HOME", &home)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "stdout: {} stderr: {}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let value: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(value["ok"], true);
+    assert_eq!(value["cleared"], 2);
+    assert_eq!(value["device"], "emulator-5554");
+}
+
+#[test]
+fn refs_clear_json_empty_cache() {
+    let dir = tempfile::tempdir().unwrap();
+    let cache = dir.path().join("refs.json");
+    let home = dir.path().join("home");
+    fs::create_dir_all(&home).unwrap();
+    let config = dir.path().join("config.json");
+    fs::write(&config, r#"{"settle_ms":0}"#).unwrap();
+
+    let out = bin()
+        .arg("refs")
+        .arg("clear")
+        .arg("--json")
+        .env("PHONECUT_CACHE_PATH", &cache)
+        .env("PHONECUT_CONFIG", &config)
+        .env("HOME", &home)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "stdout: {} stderr: {}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let value: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(value["ok"], true);
+    assert_eq!(value["cleared"], 0);
+    assert!(value["device"].is_null());
+}
+
+#[test]
+fn refs_clear_json_malformed_cache() {
+    let dir = tempfile::tempdir().unwrap();
+    let cache = dir.path().join("refs.json");
+    let home = dir.path().join("home");
+    fs::create_dir_all(&home).unwrap();
+    let config = dir.path().join("config.json");
+    fs::write(&config, r#"{"settle_ms":0}"#).unwrap();
+    fs::write(&cache, "{ not json").unwrap();
+
+    let out = bin()
+        .arg("refs")
+        .arg("clear")
+        .arg("--json")
+        .env("PHONECUT_CACHE_PATH", &cache)
+        .env("PHONECUT_CONFIG", &config)
+        .env("HOME", &home)
+        .output()
+        .unwrap();
+    assert!(
+        !out.status.success(),
+        "expected failure, got success. stdout: {}",
+        String::from_utf8_lossy(&out.stdout)
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let value: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+    assert_eq!(value["ok"], false);
+    assert!(value["error"].is_string());
+    assert!(!value["error"].as_str().unwrap().is_empty());
+}
+
+#[test]
+fn refs_text_output_unchanged_without_json() {
+    let dir = tempfile::tempdir().unwrap();
+    let cache = dir.path().join("refs.json");
+    let home = dir.path().join("home");
+    fs::create_dir_all(&home).unwrap();
+    let config = dir.path().join("config.json");
+    fs::write(&config, r#"{"settle_ms":0}"#).unwrap();
+
+    let store: serde_json::Value = serde_json::json!({
+        "emulator-5554": [
+            {"ref_id": 1, "x1": 100, "y1": 100, "x2": 300, "y2": 200}
+        ]
+    });
+    fs::write(&cache, serde_json::to_string(&store).unwrap()).unwrap();
+
+    let out = bin()
+        .arg("refs")
+        .arg("list")
+        .env("PHONECUT_CACHE_PATH", &cache)
+        .env("PHONECUT_CONFIG", &config)
+        .env("HOME", &home)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "stdout: {} stderr: {}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(stdout.contains("DEVICE"), "stdout: {stdout}");
+    assert!(stdout.contains("emulator-5554"), "stdout: {stdout}");
+    assert!(stdout.contains("1"), "stdout: {stdout}");
+    assert!(
+        !stdout.starts_with("{"),
+        "text output should not be JSON: {stdout}"
+    );
+}

@@ -1,5 +1,6 @@
 use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
+use serde_json;
 use std::collections::BTreeMap;
 use std::fs;
 use std::io;
@@ -141,18 +142,46 @@ pub fn render_list(store: &RefStore) -> String {
     lines.join("\n")
 }
 
-pub fn clear(store: &mut RefStore, device: Option<&str>) -> bool {
+pub fn clear(store: &mut RefStore, device: Option<&str>) -> usize {
     match device {
-        Some(id) => store.remove(id).is_some(),
-        None => {
-            if store.is_empty() {
-                false
+        Some(id) => {
+            if let Some(entries) = store.remove(id) {
+                entries.len()
             } else {
-                store.clear();
-                true
+                0
             }
         }
+        None => {
+            let count: usize = store.values().map(|entries| entries.len()).sum();
+            if count > 0 {
+                store.clear();
+            }
+            count
+        }
     }
+}
+
+/// Render `refs list` as a JSON value: `{"path": ..., "refs": [{device, ref_id, x1, y1, x2, y2}]}`.
+pub fn list_json(store: &RefStore, path: &Path) -> serde_json::Value {
+    let refs: Vec<serde_json::Value> = store
+        .iter()
+        .flat_map(|(device, entries)| {
+            entries.iter().map(move |entry| {
+                serde_json::json!({
+                    "device": device,
+                    "ref_id": entry.ref_id,
+                    "x1": entry.x1,
+                    "y1": entry.y1,
+                    "x2": entry.x2,
+                    "y2": entry.y2,
+                })
+            })
+        })
+        .collect();
+    serde_json::json!({
+        "path": path.display().to_string(),
+        "refs": refs,
+    })
 }
 
 #[cfg(test)]
@@ -202,14 +231,43 @@ mod tests {
     #[test]
     fn clear_all_and_single_device() {
         let mut store = store_with();
-        assert!(clear(&mut store, None));
+        assert_eq!(clear(&mut store, None), 2);
         assert!(store.is_empty());
 
         let mut store = store_with();
-        assert!(clear(&mut store, Some("emulator-5554")));
+        assert_eq!(clear(&mut store, Some("emulator-5554")), 1);
         assert_eq!(store.len(), 1);
         assert!(store.contains_key("00000000-0000-0000-0000-000000000001"));
-        assert!(!clear(&mut store, Some("missing")));
+        assert_eq!(clear(&mut store, Some("missing")), 0);
+    }
+
+    #[test]
+    fn list_json_emits_path_and_refs() {
+        let store = store_with();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("refs.json");
+        let value = list_json(&store, &path);
+        assert_eq!(value["path"], path.display().to_string());
+        let refs = value["refs"].as_array().expect("refs is an array");
+        assert_eq!(refs.len(), 2);
+        let save = refs
+            .iter()
+            .find(|r| r["device"] == "emulator-5554")
+            .expect("has emulator ref");
+        assert_eq!(save["ref_id"], 1);
+        assert_eq!(save["x1"], 0);
+        assert_eq!(save["y1"], 0);
+        assert_eq!(save["x2"], 10);
+        assert_eq!(save["y2"], 20);
+    }
+
+    #[test]
+    fn list_json_empty_when_no_refs() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("refs.json");
+        let value = list_json(&RefStore::new(), &path);
+        assert_eq!(value["path"], path.display().to_string());
+        assert_eq!(value["refs"].as_array().expect("refs is an array").len(), 0);
     }
 
     #[test]
