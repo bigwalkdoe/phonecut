@@ -331,6 +331,10 @@ impl DeviceDriver for IosDriver {
         }
     }
 
+    async fn set_stay_awake(&self, _device_id: &str, _enabled: bool) -> Result<()> {
+        bail!("stay-awake is not supported on iOS simulators")
+    }
+
     async fn screenshot_png(&self, device_id: &str) -> Result<Vec<u8>> {
         self.run_simctl_bytes(&["io", device_id, "screenshot", "--type=png", "-"])
             .await

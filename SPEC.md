@@ -205,7 +205,7 @@ An explicit `device_id` is passed through to the backend selected by ID shape (3
 
 ---
 
-## 5. Exact MCP Tools Specification (8 Tools)
+## 5. Exact MCP Tools Specification (9 Tools)
 Both the MCP server (`tools/call`) and CLI subcommands delegate to a unified `ToolExecutor` struct. Any state-mutating action (`tap`, `input_text`, `swipe_or_key`, `app_control`) sleeps `config.settle_ms` (default `400ms`) after execution before returning. `device_id` is optional on every tool and auto-resolved via `DriverManager`.
 
 ### Tool 1: `mobile_list_devices`
@@ -285,6 +285,15 @@ Both the MCP server (`tools/call`) and CLI subcommands delegate to a unified `To
   * `direction`: `"up" | "down" | "left" | "right"?`
   * `key`: `"back" | "home" | "enter"?`
 * **Behavior:** Computes percentage-based swipe coordinates (20% -> 80% along screen axis, 300ms duration) or dispatches hardware key events. Requires exactly one of `direction` or `key`.
+
+### Tool 9: `mobile_stay_awake`
+* **Description:** `Keep the device screen awake while it is powered, or restore normal sleep.`
+* **Parameters:**
+  * `device_id`: `string?` (auto-resolved when omitted)
+  * `enabled`: `bool`
+* **Platform Commands:**
+  * **Android:** `adb -s <id> shell svc power stayon true|false` (CLI: `phonecut app stay-awake on|off`).
+  * **iOS:** Unsupported (`idb` has no equivalent); returns an error.
 
 ---
 

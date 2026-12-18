@@ -50,6 +50,7 @@ The MCP server exposes 8 tools:
 | **Dual Mode** | Runs as an MCP `stdio` server (`phonecut serve`) or via direct CLI commands (`phonecut tree`, `phonecut tap`, etc.). |
 | **Set of Mark Screenshots** | Captures downscaled PNGs overlaid with `[ref_id]` bounding boxes. |
 | **Guardrails** | Blocks agents from interacting with settings, wallets, or banking apps (`PHONECUT_DENY_PACKAGES`). |
+| **Stay Awake** | Keeps the screen on while the device is powered (`phonecut app stay-awake on|off`, `mobile_stay_awake`) so long agent runs don't hit the lock screen. |
 | **Shell** | rustyline based shell with persistent history and command name tab completion; MSRV CI job; gitleaks secret scanning. |
 
 ## ⚡ Quick start
@@ -87,6 +88,7 @@ phonecut key back
 phonecut app launch com.acme.app
 phonecut app deeplink "myapp://checkout/error"
 phonecut app clear com.acme.app
+phonecut app stay-awake on     # keep the screen on while powered (off to restore)
 phonecut screenshot -o screen.png
 phonecut logs --package com.acme.app --level error --tail 50
 phonecut config show

@@ -236,14 +236,14 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn tools_list_returns_all_eight_tools() {
+    async fn tools_list_returns_all_nine_tools() {
         let server = McpServer::new(test_tools());
         let resp = server
             .handle_message(json!({"jsonrpc":"2.0","id":3,"method":"tools/list","params":{}}))
             .await
             .expect("response");
         let tools = resp["result"]["tools"].as_array().expect("tools array");
-        assert_eq!(tools.len(), 8);
+        assert_eq!(tools.len(), 9);
     }
 
     #[tokio::test]
@@ -365,7 +365,9 @@ mod tests {
     #[tokio::test]
     async fn serve_processes_newline_delimited_messages_and_continues_after_bad_line() {
         let (mut client, server_reader) = tokio::io::duplex(4096);
-        let (server_writer, mut server_output) = tokio::io::duplex(4096);
+        // Generous output buffer: the tools/list response carries every tool
+        // schema (>4 KB), and the test reads it only after serve() returns.
+        let (server_writer, mut server_output) = tokio::io::duplex(64 * 1024);
 
         let tools = test_tools();
         let serve =

@@ -151,6 +151,7 @@ pub trait DeviceDriver {
         action: AppAction,
         target: &str,
     ) -> anyhow::Result<String>;
+    async fn set_stay_awake(&self, device_id: &str, enabled: bool) -> anyhow::Result<()>;
     async fn screenshot_png(&self, device_id: &str) -> anyhow::Result<Vec<u8>>;
     async fn get_logs(
         &self,
@@ -177,6 +178,7 @@ pub trait DynDeviceDriver: Send + Sync {
         action: AppAction,
         target: &str,
     ) -> anyhow::Result<String>;
+    async fn set_stay_awake(&self, device_id: &str, enabled: bool) -> anyhow::Result<()>;
     async fn screenshot_png(&self, device_id: &str) -> anyhow::Result<Vec<u8>>;
     async fn get_logs(
         &self,
@@ -228,6 +230,10 @@ impl DynDeviceDriver for android::AndroidDriver {
         target: &str,
     ) -> anyhow::Result<String> {
         DeviceDriver::app_control(self, device_id, action, target).await
+    }
+
+    async fn set_stay_awake(&self, device_id: &str, enabled: bool) -> anyhow::Result<()> {
+        DeviceDriver::set_stay_awake(self, device_id, enabled).await
     }
 
     async fn screenshot_png(&self, device_id: &str) -> anyhow::Result<Vec<u8>> {
@@ -286,6 +292,10 @@ impl DynDeviceDriver for ios::IosDriver {
         target: &str,
     ) -> anyhow::Result<String> {
         DeviceDriver::app_control(self, device_id, action, target).await
+    }
+
+    async fn set_stay_awake(&self, device_id: &str, enabled: bool) -> anyhow::Result<()> {
+        DeviceDriver::set_stay_awake(self, device_id, enabled).await
     }
 
     async fn screenshot_png(&self, device_id: &str) -> anyhow::Result<Vec<u8>> {
@@ -576,6 +586,10 @@ mod tests {
             _action: AppAction,
             _target: &str,
         ) -> anyhow::Result<String> {
+            unimplemented!()
+        }
+
+        async fn set_stay_awake(&self, _device_id: &str, _enabled: bool) -> anyhow::Result<()> {
             unimplemented!()
         }
 
