@@ -53,11 +53,32 @@ The MCP server exposes 8 tools:
 | **Stay Awake** | Keeps the screen on while the device is powered (`phonecut app stay-awake on|off`, `mobile_stay_awake`) so long agent runs don't hit the lock screen. |
 | **Shell** | rustyline based shell with persistent history and command name tab completion; MSRV CI job; gitleaks secret scanning. |
 
+## 📊 Measured token efficiency
+
+Real dumps from an Android 15 device (CPH2591), token counts approximated at 4 bytes/token:
+
+| Screen | Raw `uiautomator` XML | `phonecut tree` | Reduction |
+|---|---|---|---|
+| Calculator | 25.8 KB · 72 nodes · ~6.4k tokens | 5.9 KB · 50 nodes · ~1.5k tokens | 77% |
+| X timeline | 50.0 KB · 152 nodes · ~12.5k tokens | 12.2 KB · 111 nodes · ~3.0k tokens | 76% |
+
+The win is not only bytes: structural wrappers are flattened, labels are hoisted into
+their clickable parents, and every interactive element gets a stable `[ref_id]` that
+`phonecut tap` / `phonecut type` can target without coordinates.
+
+
 ## ⚡ Quick start
 
 ### Prerequisites
 * **Android:** `adb` installed and on your `PATH`, with USB or Wireless Debugging enabled or an emulator running.
 * **iOS Simulator (macOS):** Xcode Command Line Tools (`xcrun simctl`) and Meta's [`idb`](https://fbidb.io) (`brew tap facebook/fb && brew install idb-companion && pipx install fb-idb`).
+
+### Install (Linux & macOS)
+```bash
+curl -fsSL https://raw.githubusercontent.com/bigwalkdoe/phonecut/main/install.sh | sh
+```
+Installs the latest release binary to `~/.local/bin`. Override with
+`PHONECUT_INSTALL_DIR`, or pin a version with `PHONECUT_VERSION=v0.4.0`.
 
 ### Build from source
 ```bash
