@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use super::commands;
-use super::{AppActionCmd, KeyName, RefsCmd, SwipeDir};
+use super::{AppActionCmd, KeyName, OnOff, RefsCmd, SwipeDir};
 use anyhow::Result;
 use rustyline::completion::{Completer, Pair};
 use rustyline::error::ReadlineError;
@@ -158,6 +158,15 @@ fn parse_key(value: &str) -> Result<KeyName, String> {
 fn parse_app(rest: &str) -> Result<ShellCmd, String> {
     let (action, target) = split_first(rest);
     let action = action.to_ascii_lowercase();
+    if action == "stay-awake" {
+        let state = match target.to_ascii_lowercase().as_str() {
+            "on" => OnOff::On,
+            "off" => OnOff::Off,
+            "" => return Err("stay-awake requires on|off".to_string()),
+            other => return Err(format!("stay-awake expects on|off, got: {other}")),
+        };
+        return Ok(ShellCmd::App(AppActionCmd::StayAwake { state }));
+    }
     if target.is_empty() {
         return Err("app action requires a target".to_string());
     }
@@ -176,7 +185,7 @@ fn parse_app(rest: &str) -> Result<ShellCmd, String> {
         },
         other => {
             return Err(format!(
-                "unknown app action: {other} (launch, stop, clear, deeplink)"
+                "unknown app action: {other} (launch, stop, clear, deeplink, stay-awake)"
             ))
         }
     };
@@ -193,6 +202,7 @@ fn print_help() {
   swipe <up|down|left|right>
   key <back|home|enter>
   app <launch|stop|clear|deeplink> <target>
+  app stay-awake <on|off>
   screenshot [path]
   logs [package]
   refs
@@ -398,6 +408,16 @@ mod tests {
                 target: "com.example.app".to_string()
             })
         );
+        assert_eq!(
+            parse("app stay-awake on").unwrap(),
+            ShellCmd::App(AppActionCmd::StayAwake { state: OnOff::On })
+        );
+        assert_eq!(
+            parse("app stay-awake off").unwrap(),
+            ShellCmd::App(AppActionCmd::StayAwake { state: OnOff::Off })
+        );
+        assert!(parse("app stay-awake").is_err());
+        assert!(parse("app stay-awake maybe").is_err());
         assert_eq!(
             parse("screenshot /tmp/a.png").unwrap(),
             ShellCmd::Screenshot(Some(PathBuf::from("/tmp/a.png")))

@@ -125,6 +125,7 @@ impl ToolExecutor {
             "mobile_tap" => Some(self.handle_tap(args).await),
             "mobile_input_text" => Some(self.handle_input_text(args).await),
             "mobile_swipe_or_key" => Some(self.handle_swipe_or_key(args).await),
+            "mobile_stay_awake" => Some(self.handle_stay_awake(args).await),
             _ => None,
         };
         result.map(|r| match r {
@@ -238,6 +239,20 @@ impl ToolExecutor {
         } else {
             Ok(ToolResult::text(text.to_string()))
         }
+    }
+
+    async fn handle_stay_awake(&self, args: Value) -> Result<ToolResult> {
+        let args: StayAwakeArgs = parse_args(args)?;
+        let device_id = self.resolve_device(args.device_id.as_deref()).await?;
+        self.driver_for(&device_id)
+            .set_stay_awake(&device_id, args.enabled)
+            .await?;
+        let text = if args.enabled {
+            "Screen will stay awake while powered"
+        } else {
+            "Screen sleep behavior restored"
+        };
+        Ok(ToolResult::text(text))
     }
 
     async fn handle_tap(&self, args: Value) -> Result<ToolResult> {
@@ -358,6 +373,12 @@ fn tool_definitions() -> Vec<ToolDefinition> {
             description: "Swipe in a direction or press a device key.",
             input_schema: schema_for::<SwipeOrKeyArgs>(),
         },
+        ToolDefinition {
+            name: "mobile_stay_awake",
+            description:
+                "Keep the device screen awake while it is powered, or restore normal sleep.",
+            input_schema: schema_for::<StayAwakeArgs>(),
+        },
     ]
 }
 
@@ -459,6 +480,13 @@ pub struct AppControlArgs {
     pub device_id: Option<String>,
     pub action: AppActionArg,
     pub target: String,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct StayAwakeArgs {
+    #[serde(default)]
+    pub device_id: Option<String>,
+    pub enabled: bool,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -733,6 +761,11 @@ pub(crate) mod test_support {
             Ok(self.app_output.clone())
         }
 
+        async fn set_stay_awake(&self, device_id: &str, enabled: bool) -> anyhow::Result<()> {
+            self.record(format!("set_stay_awake:{device_id}:{enabled}"));
+            Ok(())
+        }
+
         async fn screenshot_png(&self, device_id: &str) -> anyhow::Result<Vec<u8>> {
             self.record(format!("screenshot_png:{device_id}"));
             Ok(self.png.clone())
@@ -891,6 +924,24 @@ mod tests {
         assert!(text.contains("00000000-0000-0000-0000-000000000001"));
     }
 
+    #[tokio::test]
+    async fn stay_awake_tool_calls_driver() {
+        let (tools, android, _) =
+            tools_with_devices(vec![device(Platform::Android, "emulator-5554")], vec![]);
+        let result = tools
+            .call("mobile_stay_awake", json!({"enabled": true}))
+            .await
+            .expect("result");
+        assert!(!result.is_error, "unexpected error: {result:?}");
+        assert_eq!(
+            android.calls(),
+            vec![
+                "list_devices".to_string(),
+                "set_stay_awake:emulator-5554:true".to_string()
+            ]
+        );
+    }
+
     #[test]
     fn tools_list_contains_read_tools_with_object_schemas() {
         let value = ToolExecutor::list_tools();
@@ -907,6 +958,7 @@ mod tests {
                 "mobile_tap",
                 "mobile_input_text",
                 "mobile_swipe_or_key",
+                "mobile_stay_awake",
             ]
         );
         for t in tools {

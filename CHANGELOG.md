@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `mobile_stay_awake` MCP tool and `phonecut app stay-awake on|off` (also in
+  the interactive shell) to keep the Android screen awake while powered.
+  Unsupported on iOS simulators.
+
 ### Fixed
 
 - Android UI-tree dumps now run `uiautomator dump` through `adb exec-out`

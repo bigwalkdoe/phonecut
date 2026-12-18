@@ -18,6 +18,7 @@ use super::refs;
 use super::AppActionCmd;
 use super::ConfigCmd;
 use super::KeyName;
+use super::OnOff;
 use super::RefsCmd;
 use super::Shell;
 use super::SwipeDir;
@@ -337,18 +338,29 @@ pub async fn cmd_type(
 pub async fn cmd_app(device: Option<&str>, action: AppActionCmd, json: bool) -> Result<()> {
     let tools = ToolExecutor::new(Config::from_env()?);
     let device = resolved_device(&tools, device, json).await?;
-    let (action, target) = match action {
-        AppActionCmd::Launch { target } => ("launch", target),
-        AppActionCmd::Stop { target } => ("stop", target),
-        AppActionCmd::Clear { target } => ("clear_data", target),
-        AppActionCmd::Deeplink { target } => ("open_deeplink", target),
+    let (tool, args) = match action {
+        AppActionCmd::Launch { target } => (
+            "mobile_app_control",
+            json!({"device_id": device, "action": "launch", "target": target}),
+        ),
+        AppActionCmd::Stop { target } => (
+            "mobile_app_control",
+            json!({"device_id": device, "action": "stop", "target": target}),
+        ),
+        AppActionCmd::Clear { target } => (
+            "mobile_app_control",
+            json!({"device_id": device, "action": "clear_data", "target": target}),
+        ),
+        AppActionCmd::Deeplink { target } => (
+            "mobile_app_control",
+            json!({"device_id": device, "action": "open_deeplink", "target": target}),
+        ),
+        AppActionCmd::StayAwake { state } => (
+            "mobile_stay_awake",
+            json!({"device_id": device, "enabled": state == OnOff::On}),
+        ),
     };
-    let result = call_tool(
-        &tools,
-        "mobile_app_control",
-        json!({"device_id": device, "action": action, "target": target}),
-    )
-    .await?;
+    let result = call_tool(&tools, tool, args).await?;
     emit_result(&result, json)
 }
 

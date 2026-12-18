@@ -385,6 +385,13 @@ impl DeviceDriver for AndroidDriver {
         }
     }
 
+    async fn set_stay_awake(&self, device_id: &str, enabled: bool) -> Result<()> {
+        let value = if enabled { "true" } else { "false" };
+        self.run_string(&["-s", device_id, "shell", "svc", "power", "stayon", value])
+            .await?;
+        Ok(())
+    }
+
     async fn screenshot_png(&self, device_id: &str) -> Result<Vec<u8>> {
         self.run_bytes(&["-s", device_id, "exec-out", "screencap", "-p"])
             .await
@@ -484,6 +491,9 @@ case "$*" in
     printf 'mCurrentFocus=Window{u0a123/com.example.app/.MainActivity l 1 2}\n'
     ;;
   *"input tap"*|*"input swipe"*|*"input text"*|*"input keyevent"*)
+    exit 0
+    ;;
+  *"svc power stayon"*)
     exit 0
     ;;
   *"monkey -p"*)
@@ -755,6 +765,17 @@ esac
         assert!(log.contains("am force-stop com.example"));
         assert!(log.contains("pm clear com.example"));
         assert!(log.contains("am start -W -a android.intent.action.VIEW -d https://example.com"));
+    }
+
+    #[tokio::test]
+    async fn stay_awake_uses_svc_power_stayon() {
+        let fake = FakeAdb::new(XML, LOGCAT, SCREENSHOT);
+        let driver = AndroidDriver::with_adb(fake.script.clone());
+        driver.set_stay_awake("emulator-5554", true).await.unwrap();
+        driver.set_stay_awake("emulator-5554", false).await.unwrap();
+        let log = fake.logged();
+        assert!(log.contains("shell svc power stayon true"));
+        assert!(log.contains("shell svc power stayon false"));
     }
 
     #[tokio::test]

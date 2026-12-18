@@ -89,12 +89,19 @@ enum Commands {
     },
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub enum OnOff {
+    On,
+    Off,
+}
+
 #[derive(Debug, Clone, PartialEq, Subcommand)]
 pub enum AppActionCmd {
     Launch { target: String },
     Stop { target: String },
     Clear { target: String },
     Deeplink { target: String },
+    StayAwake { state: OnOff },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, clap::ValueEnum)]
@@ -206,7 +213,7 @@ pub async fn run() -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{AppActionCmd, Cli, Commands, ConfigCmd, KeyName, RefsCmd, Shell, SwipeDir};
+    use super::{AppActionCmd, Cli, Commands, ConfigCmd, KeyName, OnOff, RefsCmd, Shell, SwipeDir};
     use clap::Parser;
     use std::path::PathBuf;
 
@@ -263,6 +270,14 @@ mod tests {
                 action: AppActionCmd::Launch {
                     target: "com.example.app".to_string()
                 }
+            }
+        );
+        assert_eq!(
+            Cli::try_parse_from(["phonecut", "app", "stay-awake", "on"])
+                .unwrap()
+                .command,
+            Commands::App {
+                action: AppActionCmd::StayAwake { state: OnOff::On }
             }
         );
         assert_eq!(
