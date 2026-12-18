@@ -85,6 +85,11 @@ Or with Homebrew:
 brew install bigwalkdoe/tap/phonecut
 ```
 
+Or with cargo:
+```bash
+cargo install phonecut
+```
+
 ### Build from source
 ```bash
 git clone https://github.com/bigwalkdoe/phonecut.git
