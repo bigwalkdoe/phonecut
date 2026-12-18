@@ -176,7 +176,16 @@ pub fn escape_android_text(text: &str) -> String {
 }
 
 fn log_priority(line: &str) -> u8 {
-    match line.chars().next() {
+    let mut fields = line.split_whitespace();
+    let first = fields.next().unwrap_or("");
+    // Threadtime format ("MM-DD HH:MM:SS.mmm PID TID P TAG: msg") carries the
+    // priority after date, time, pid and tid; brief format starts with it.
+    let priority = if first.len() == 5 && first.as_bytes().get(2) == Some(&b'-') {
+        fields.nth(3).and_then(|field| field.chars().next())
+    } else {
+        first.chars().next()
+    };
+    match priority {
         Some('E') | Some('F') => 3,
         Some('W') => 2,
         Some('I') | Some('D') => 1,
@@ -426,8 +435,8 @@ mod tests {
     use std::sync::atomic::{AtomicU32, Ordering};
 
     use super::{
-        escape_android_text, parse_adb_devices, parse_android_foreground, parse_wm_size,
-        sweep_coords, AndroidDriver,
+        escape_android_text, filter_logs, parse_adb_devices, parse_android_foreground,
+        parse_wm_size, sweep_coords, AndroidDriver,
     };
     use crate::driver::{AppAction, DeviceDriver, DeviceKey, LogLevel, Rect, SwipeDirection};
 
@@ -787,6 +796,26 @@ esac
             SCREENSHOT
         );
         assert!(fake.logged().contains("exec-out screencap -p"));
+    }
+
+    #[test]
+    fn log_priority_reads_threadtime_priority_field() {
+        // Default adb logcat output is "MM-DD HH:MM:SS.mmm PID TID P TAG: msg";
+        // the priority is a field, not the first character of the line.
+        let threadtime = concat!(
+            "--------- beginning of main\n",
+            "12-19 00:40:57.394  1020  1080 D charger: debug\n",
+            "12-19 00:40:57.431   558   558 E lowmemorykiller: error\n",
+            "12-19 00:40:57.449  3665  3838 W Tag: warn\n",
+        );
+        assert_eq!(
+            filter_logs(threadtime, LogLevel::Error, None),
+            "12-19 00:40:57.431   558   558 E lowmemorykiller: error"
+        );
+        let info = filter_logs(threadtime, LogLevel::Info, None);
+        assert!(info.contains("D charger: debug"));
+        assert!(info.contains("E lowmemorykiller: error"));
+        assert!(!info.contains("beginning of main"));
     }
 
     #[tokio::test]
