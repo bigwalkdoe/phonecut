@@ -175,7 +175,7 @@ pub async fn run() -> Result<()> {
         }
         Commands::Key { key } => commands::cmd_key(device.as_deref(), key, json).await,
         Commands::Config { command } => commands::cmd_config(command).await,
-        Commands::Refs { command } => commands::cmd_refs(command).await,
+        Commands::Refs { command } => commands::cmd_refs(command, json).await,
         Commands::Shell { device } => commands::cmd_shell(device).await,
         Commands::Tree {
             include_non_interactive,

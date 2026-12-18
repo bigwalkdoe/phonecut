@@ -82,6 +82,7 @@ When a single device or simulator is connected, `--device` can be omitted:
 phonecut devices
 
 # Dump pruned interactive UI tree with [ref_id] tags
+# (resource IDs are emitted without package prefixes, e.g. res="email_input")
 phonecut tree
 phonecut tree --refs          # append a ref summary table
 phonecut --json tree          # {"markdown":..., "refs":[[id,x1,y1,x2,y2],...]}
@@ -106,19 +107,21 @@ phonecut logs --package com.acme.app --level error --tail 50
 # Config and ref cache
 phonecut config show
 phonecut config validate
-phonecut refs list
-phonecut refs clear            # or: phonecut refs clear --device <id>
+phonecut refs list            # table; --json for {"path":..., "refs":[...]}
+phonecut refs clear           # all devices; --device <id> for one; --json for count
 
 # Shell completions (redirect or install as appropriate)
 phonecut completions bash > ~/.local/share/bash-completion/completions/phonecut
 
-# Interactive shell: per-line errors keep it open; exit to quit
+# Interactive shell: command-name tab completion, persistent history at
+# $XDG_STATE_HOME/phonecut/history (falling back to session-only history).
+# Per-line errors keep it open; exit to quit.
 phonecut shell
 ```
 
 All action commands accept `--json` (global, before or after the subcommand) for scriptable `{"ok":true,"output":...}` / `{"ok":false,"error":...}` output. `screenshot` stays binary and rejects `--json`.
 
-The interactive shell uses a minimal line reader; persistent history and tab completion are not included in this release.
+The interactive shell provides tab completion for command names and persists history to `$XDG_STATE_HOME/phonecut/history` (falling back to `~/.local/state/phonecut/history`, or session-only history when neither is available).
 
 ---
 
