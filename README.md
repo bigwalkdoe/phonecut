@@ -118,7 +118,7 @@ phonecut shell
 
 All action commands accept `--json` (global, before or after the subcommand) for scriptable `{"ok":true,"output":...}` / `{"ok":false,"error":...}` output. `screenshot` stays binary and rejects `--json`.
 
-The interactive shell uses a minimal line reader; persistent history and tab completion are not included in this release.
+The interactive shell provides tab completion for command names and persists history to `$XDG_STATE_HOME/phonecut/history` (falling back to `~/.local/state/phonecut/history`, or session-only history when neither is available).
 
 ---
 

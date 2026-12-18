@@ -37,6 +37,13 @@ output for the `refs` commands.
   affected tests and document it.
 - Preserve existing tests, stdout/stderr/exit conventions, and green CI per PR.
 - Each deliverable ships as its own PR; do not merge without explicit go-ahead.
+- Implementation note (PR 1): the existing lockfile resolved crates that require
+  Rust 1.85–1.88 (clap 4.6, tokio 1.54, image 0.25.10, globset 0.4.22, etc.), so
+  the MSRV job requires re-resolving the lockfile to Rust-1.80-compatible
+  releases without changing Cargo.toml constraints. `rustyline` 15 uses
+  `#[expect]` (unstable on 1.80), so PR 1 uses 14.0.0 with default features
+  disabled except `custom-bindings` and `with-file-history` (avoids the optional
+  `home` crate, which requires Rust 1.81+).
 
 ## Approaches
 

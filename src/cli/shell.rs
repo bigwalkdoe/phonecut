@@ -1,9 +1,15 @@
-use std::io::{self, BufRead, Write};
 use std::path::PathBuf;
 
 use super::commands;
 use super::{AppActionCmd, KeyName, RefsCmd, SwipeDir};
 use anyhow::Result;
+use rustyline::completion::{Completer, Pair};
+use rustyline::error::ReadlineError;
+use rustyline::highlight::Highlighter;
+use rustyline::hint::Hinter;
+use rustyline::history::DefaultHistory;
+use rustyline::validate::Validator;
+use rustyline::{Context, Editor, Helper};
 
 #[derive(Debug, PartialEq)]
 pub enum ShellCmd {
@@ -196,6 +202,95 @@ fn print_help() {
     );
 }
 
+const SHELL_COMMANDS: &[&str] = &[
+    "devices",
+    "tree",
+    "tap",
+    "type",
+    "swipe",
+    "key",
+    "app",
+    "screenshot",
+    "logs",
+    "refs",
+    "device",
+    "help",
+    "exit",
+    "quit",
+    "q",
+    "?",
+];
+
+pub fn history_path_from(state_home: Option<&str>, home: Option<&str>) -> Option<PathBuf> {
+    if let Some(state_home) = state_home.filter(|value| !value.is_empty()) {
+        return Some(PathBuf::from(state_home).join("phonecut").join("history"));
+    }
+    home.filter(|value| !value.is_empty()).map(|home| {
+        PathBuf::from(home)
+            .join(".local")
+            .join("state")
+            .join("phonecut")
+            .join("history")
+    })
+}
+
+pub fn completion_suggestions(line: &str) -> Vec<String> {
+    let prefix = line
+        .rsplit_once(char::is_whitespace)
+        .map_or(line, |(_, tail)| tail);
+    let mut suggestions = Vec::new();
+    for command in SHELL_COMMANDS {
+        if command.starts_with(prefix)
+            && !suggestions
+                .iter()
+                .any(|item: &String| item.as_str() == *command)
+        {
+            suggestions.push((*command).to_string());
+        }
+    }
+    suggestions
+}
+
+struct ShellHelper;
+
+impl Completer for ShellHelper {
+    type Candidate = Pair;
+
+    fn complete(
+        &self,
+        line: &str,
+        pos: usize,
+        _ctx: &Context<'_>,
+    ) -> rustyline::Result<(usize, Vec<Pair>)> {
+        let before = line.get(..pos).unwrap_or(line);
+        let (head, prefix) = before
+            .rsplit_once(char::is_whitespace)
+            .unwrap_or(("", before));
+        let start = before.len() - prefix.len();
+        if !head.trim().is_empty() {
+            return Ok((start, Vec::new()));
+        }
+        let candidates = completion_suggestions(prefix)
+            .into_iter()
+            .map(|value| Pair {
+                display: value.clone(),
+                replacement: value,
+            })
+            .collect();
+        Ok((start, candidates))
+    }
+}
+
+impl Hinter for ShellHelper {
+    type Hint = String;
+}
+
+impl Highlighter for ShellHelper {}
+
+impl Validator for ShellHelper {}
+
+impl Helper for ShellHelper {}
+
 async fn execute(cmd: &ShellCmd, device: Option<&str>) -> Result<()> {
     match cmd {
         ShellCmd::Devices => commands::cmd_devices(false).await,
@@ -223,15 +318,31 @@ async fn execute(cmd: &ShellCmd, device: Option<&str>) -> Result<()> {
 pub async fn run(initial_device: Option<String>) -> Result<()> {
     let mut device = initial_device;
     println!("phonecut shell — type help for commands, exit to quit");
-    print_prompt();
-    let stdin = io::stdin();
-    for line in stdin.lock().lines() {
-        let Ok(line) = line else { break };
+    let state_home = std::env::var("XDG_STATE_HOME").ok();
+    let home = std::env::var("HOME").ok();
+    let history_path = history_path_from(state_home.as_deref(), home.as_deref());
+    let mut editor: Editor<ShellHelper, DefaultHistory> = Editor::new()?;
+    editor.set_helper(Some(ShellHelper));
+    if let Some(path) = &history_path {
+        if let Some(parent) = path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        let _ = editor.load_history(path);
+    }
+    loop {
+        let line = match editor.readline("phonecut> ") {
+            Ok(line) => line,
+            Err(ReadlineError::Interrupted | ReadlineError::Eof) => break,
+            Err(err) => {
+                eprintln!("error: {err}");
+                break;
+            }
+        };
         let line = line.trim();
         if line.is_empty() {
-            print_prompt();
             continue;
         }
+        let _ = editor.add_history_entry(line);
         match parse(line) {
             Ok(ShellCmd::Exit) => break,
             Ok(ShellCmd::Help) => print_help(),
@@ -246,14 +357,11 @@ pub async fn run(initial_device: Option<String>) -> Result<()> {
             }
             Err(err) => eprintln!("error: {err} (type help)"),
         }
-        print_prompt();
+    }
+    if let Some(path) = &history_path {
+        let _ = editor.save_history(path);
     }
     Ok(())
-}
-
-fn print_prompt() {
-    print!("phonecut> ");
-    let _ = io::stdout().flush();
 }
 
 #[cfg(test)]
@@ -322,5 +430,67 @@ mod tests {
         assert!(parse("key").is_err());
         assert!(parse("app").is_err());
         assert!(parse("app launch").is_err());
+    }
+
+    #[test]
+    fn resolves_history_path_from_xdg_state_and_home() {
+        assert_eq!(
+            history_path_from(Some("/tmp/state"), Some("/home/deon")),
+            Some(PathBuf::from("/tmp/state/phonecut/history"))
+        );
+        assert_eq!(
+            history_path_from(None, Some("/home/deon")),
+            Some(PathBuf::from("/home/deon/.local/state/phonecut/history"))
+        );
+        assert_eq!(
+            history_path_from(Some(""), Some("/home/deon")),
+            Some(PathBuf::from("/home/deon/.local/state/phonecut/history"))
+        );
+        assert_eq!(history_path_from(None, None), None);
+        assert_eq!(history_path_from(Some(""), Some("")), None);
+    }
+
+    #[test]
+    fn completes_all_shell_commands_for_empty_prefix() {
+        let all = completion_suggestions("");
+        for cmd in [
+            "devices",
+            "tree",
+            "tap",
+            "type",
+            "swipe",
+            "key",
+            "app",
+            "screenshot",
+            "logs",
+            "refs",
+            "device",
+            "help",
+            "exit",
+            "quit",
+            "q",
+            "?",
+        ] {
+            assert!(all.iter().any(|item| item == cmd), "missing command {cmd}");
+        }
+        assert_eq!(all.len(), 16);
+        let mut unique = all.clone();
+        unique.sort();
+        unique.dedup();
+        assert_eq!(unique.len(), all.len());
+    }
+
+    #[test]
+    fn completes_command_names_matching_prefix_or_last_token() {
+        assert_eq!(completion_suggestions("sw"), vec!["swipe".to_string()]);
+        assert_eq!(
+            completion_suggestions("app launch sw"),
+            vec!["swipe".to_string()]
+        );
+        assert!(completion_suggestions("tree --").is_empty());
+        let mut dev = completion_suggestions("dev");
+        dev.sort();
+        assert_eq!(dev, vec!["device".to_string(), "devices".to_string()]);
+        assert_eq!(completion_suggestions("   ").len(), 16);
     }
 }
