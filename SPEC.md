@@ -113,7 +113,7 @@ impl Rect {
 #[derive(Debug, Clone, PartialEq)]
 pub struct RawUiNode {
     pub class_name: String,       // Short class name, e.g., "EditText", "Button", "ViewGroup"
-    pub resource_id: Option<String>, // Resource identifier, e.g., "com.example:id/email_input"
+    pub resource_id: Option<String>, // Normalized resource identifier, e.g., "email_input"
     pub text: Option<String>,
     pub content_desc: Option<String>,
     pub clickable: bool,

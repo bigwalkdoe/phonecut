@@ -163,14 +163,52 @@ pub async fn cmd_config(command: ConfigCmd) -> Result<()> {
     }
 }
 
-pub async fn cmd_refs(command: RefsCmd) -> Result<()> {
+pub async fn cmd_refs(command: RefsCmd, json: bool) -> Result<()> {
     let path = refs::cache_path()?;
-    let mut store = refs::load_store(&path)?;
+    let store_result = refs::load_store(&path);
+    let mut store = match store_result {
+        Ok(store) => store,
+        Err(err) => {
+            if json {
+                let message = format!("{err:#}");
+                println!(
+                    "{}",
+                    serde_json::to_string(&super::output::error_envelope(&message))
+                        .expect("error envelope serializes")
+                );
+                return Err(err);
+            }
+            return Err(err);
+        }
+    };
     match command {
-        RefsCmd::List => println!("{}", refs::render_list(&store)),
+        RefsCmd::List => {
+            if json {
+                let value = refs::list_json(&store, &path);
+                println!(
+                    "{}",
+                    serde_json::to_string(&value).expect("list JSON serializes")
+                );
+            } else {
+                println!("{}", refs::render_list(&store));
+            }
+        }
         RefsCmd::Clear { device } => {
-            if refs::clear(&mut store, device.as_deref()) {
+            let cleared = refs::clear(&mut store, device.as_deref());
+            if cleared > 0 {
                 refs::save_store(&path, &store)?;
+            }
+            if json {
+                let value = serde_json::json!({
+                    "ok": true,
+                    "cleared": cleared,
+                    "device": device.as_deref().map(|id| id.to_string()),
+                });
+                println!(
+                    "{}",
+                    serde_json::to_string(&value).expect("clear JSON serializes")
+                );
+            } else if cleared > 0 {
                 match device {
                     Some(id) => println!("cleared ref cache for {id}"),
                     None => println!("cleared ref cache"),

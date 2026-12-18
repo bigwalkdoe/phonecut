@@ -3,6 +3,8 @@ use serde_json::Value;
 
 use crate::driver::{RawUiNode, Rect};
 
+use super::normalize_resource_id;
+
 const DEFAULT_CLASS: &str = "XCUIElementTypeOther";
 const WRAPPER_KEYS: &[&str] = &["root", "node", "element", "tree", "uiTree", "nodes"];
 
@@ -88,7 +90,8 @@ fn parse_node(map: &serde_json::Map<String, Value>) -> Result<RawUiNode> {
         map,
         &["contentDesc", "description", "accessibilityLabel", "help"],
     );
-    let resource_id = first_string(map, &["identifier", "resourceId", "id"]);
+    let resource_id =
+        normalize_resource_id(first_string(map, &["identifier", "resourceId", "id"]), None);
     let clickable = first_bool(
         map,
         &["clickable", "isClickable", "isHittable", "tapEnabled"],
@@ -445,6 +448,21 @@ mod tests {
         assert!(!root.clickable);
         assert!(!root.enabled);
         assert_eq!(root.checked, Some(true));
+    }
+
+    #[test]
+    fn normalizes_dotted_identifier_prefix_but_keeps_framework_identifiers() {
+        let root = parse_idb_json(
+            r#"[{"type": "button", "identifier": "com.example.app:id/foo", "frame": [0, 0, 10, 10]}]"#,
+        )
+        .unwrap();
+        assert_eq!(root.resource_id.as_deref(), Some("foo"));
+
+        let root = parse_idb_json(
+            r#"{"type": "image", "identifier": "android:id/icon", "frame": [0, 0, 10, 10]}"#,
+        )
+        .unwrap();
+        assert_eq!(root.resource_id.as_deref(), Some("android:id/icon"));
     }
 
     #[test]

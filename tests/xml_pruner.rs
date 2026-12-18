@@ -132,7 +132,7 @@ fn realistic_fixture_prunes_and_assigns_contiguous_refs() {
 
     // The invisible subtree is gone entirely.
     assert!(!contains_text(&tree.root, "Hidden button"));
-    assert!(!contains_resource(&tree.root, "com.example:id/hidden"));
+    assert!(!contains_resource(&tree.root, "hidden"));
 
     // The clickable card hoisted its two labels and dropped the duplicates.
     assert!(!contains_text(&tree.root, "Expand your"));

@@ -1,0 +1,8 @@
+title = "phonecut gitleaks configuration"
+
+# Exclude build artifacts and git internals from secret scanning.
+[paths]
+  exclude = [
+    "target/",
+    ".git/",
+  ]

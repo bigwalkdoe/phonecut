@@ -74,6 +74,9 @@ phonecut install
 ### Usage highlights
 ```bash
 phonecut devices
+
+# Dump pruned interactive UI tree with [ref_id] tags
+# (resource IDs are emitted without package prefixes, e.g. res="email_input")
 phonecut tree
 phonecut tree --refs
 phonecut --json tree
@@ -88,13 +91,21 @@ phonecut screenshot -o screen.png
 phonecut logs --package com.acme.app --level error --tail 50
 phonecut config show
 phonecut config validate
-phonecut refs list
-phonecut refs clear
-phonecut completions bash
+phonecut refs list            # table; --json for {"path":..., "refs":[...]}
+phonecut refs clear           # all devices; --device <id> for one; --json for count
+
+# Shell completions (redirect or install as appropriate)
+phonecut completions bash > ~/.local/share/bash-completion/completions/phonecut
+
+# Interactive shell: command name tab completion, persistent history at
+# $XDG_STATE_HOME/phonecut/history (falling back to session only history).
+# Per line errors keep it open; exit to quit.
 phonecut shell
 ```
 
 All action commands accept `--json` (global, before or after the subcommand) for scriptable `{"ok":true,"output":...}` / `{"ok":false,"error":...}` output. `screenshot` stays binary and rejects `--json`.
+
+The interactive shell provides tab completion for command names and persists history to `$XDG_STATE_HOME/phonecut/history` (falling back to `~/.local/state/phonecut/history`, or session only history when neither is available).
 
 ## 🏗 Architecture
 
