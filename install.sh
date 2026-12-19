@@ -5,7 +5,7 @@
 #   curl -fsSL https://raw.githubusercontent.com/bigwalkdoe/phonecut/main/install.sh | sh
 #
 # Environment:
-#   PHONECUT_VERSION      install a specific tag (e.g. v0.4.0) instead of latest
+#   PHONECUT_VERSION      install a specific tag (e.g. v0.5.0) instead of latest
 #   PHONECUT_INSTALL_DIR  install location (default: ~/.local/bin)
 set -eu
 
