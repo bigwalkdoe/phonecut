@@ -79,7 +79,7 @@ their clickable parents, and every interactive element gets a stable `[ref_id]` 
 curl -fsSL https://raw.githubusercontent.com/bigwalkdoe/phonecut/main/install.sh | sh
 ```
 Installs the latest release binary to `~/.local/bin`. Override with
-`PHONECUT_INSTALL_DIR`, or pin a version with `PHONECUT_VERSION=v0.4.0`.
+`PHONECUT_INSTALL_DIR`, or pin a version with `PHONECUT_VERSION=v0.5.0`.
 
 Or with Homebrew:
 ```bash
