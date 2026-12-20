@@ -6,7 +6,7 @@
 
 <p align="center">
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/License-Apache--2.0-2e8a1e?style=for-the-badge"></a>
-  <a href="Cargo.toml"><img alt="Version" src="https://img.shields.io/badge/Version-0.2.0-0ea5e9?style=for-the-badge"></a>
+  <a href="Cargo.toml"><img alt="Version" src="https://img.shields.io/badge/Version-1.0.0-0ea5e9?style=for-the-badge"></a>
 </p>
 
 <p align="center">
@@ -44,6 +44,8 @@ The MCP server exposes 13 tools:
 | `mobile_scroll_to` | Swipes until a `text` or `resource_id` appears, bounded by `max_swipes` (default 5, max 15). |
 | `mobile_wait_for` | Waits until a text substring or `resource_id` appears/disappears, bounded by `timeout_ms` (default 5000, max 30000). |
 | `mobile_batch_actions` | Runs up to 10 ordered actions with per-step settle, destructive-tap guardrails, dry-run, and a consolidated final tree/diff. |
+| `mobile_capture_frames` | Captures short screencap bursts as image sequences (`phonecut frames`, `mobile_capture_frames`). |
+| `mobile_stay_awake` | Keeps the device screen awake while powered (`phonecut app stay-awake on|off`, `mobile_stay_awake`). |
 
 ## ✦ Feature map
 
@@ -102,7 +104,7 @@ As of 1.0.0 the following are stable under [Semantic Versioning](https://semver.
 curl -fsSL https://raw.githubusercontent.com/bigwalkdoe/phonecut/main/install.sh | sh
 ```
 Installs the latest release binary to `~/.local/bin`. Override with
-`PHONECUT_INSTALL_DIR`, or pin a version with `PHONECUT_VERSION=v0.6.0`.
+`PHONECUT_INSTALL_DIR`, or pin a version with `PHONECUT_VERSION=v1.0.0`.
 
 Or with Homebrew:
 ```bash
