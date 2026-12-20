@@ -206,7 +206,7 @@ An explicit `device_id` is passed through to the backend selected by ID shape (3
 ---
 
 ## 5. Exact MCP Tools Specification (10 Tools)
-Both the MCP server (`tools/call`) and CLI subcommands delegate to a unified `ToolExecutor` struct. Any state-mutating action (`tap`, `input_text`, `swipe_or_key`, `app_control`) sleeps `config.settle_ms` (default `400ms`) after execution before returning. `device_id` is optional on every tool and auto-resolved via `DriverManager`.
+Both the MCP server (`tools/call`) and CLI subcommands delegate to a unified `ToolExecutor` struct. Any state-mutating action (`tap`, `input_text`, `swipe_or_key`, `app_control`) sleeps `config.settle_ms` (default `200ms`) after execution before returning. `device_id` is optional on every tool and auto-resolved via `DriverManager`.
 
 ### Tool 1: `mobile_list_devices`
 * **Description:** `List all connected Android devices/emulators and booted iOS Simulators.`
@@ -276,7 +276,7 @@ Both the MCP server (`tools/call`) and CLI subcommands delegate to a unified `To
   * `ref_id`: `u32?`
   * `text`: `string` (required)
   * `submit`: `bool` (default `false`)
-* **Behavior:** If `ref_id` is provided, taps it first and sleeps `150ms` to ensure keyboard focus. Escapes shell characters cleanly (`%s` for spaces on Android `input text`), types text, and optionally sends `KEYCODE_ENTER` (`66`).
+* **Behavior:** If `ref_id` is provided, taps it first and sleeps `config.focus_ms` (default `100ms`) to ensure keyboard focus. Escapes shell characters cleanly (`%s` for spaces on Android `input text`), types text, and optionally sends `KEYCODE_ENTER` (`66`).
 
 ### Tool 8: `mobile_swipe_or_key`
 * **Description:** `Swipe in a direction or press a hardware key.`
@@ -284,7 +284,7 @@ Both the MCP server (`tools/call`) and CLI subcommands delegate to a unified `To
   * `device_id`: `string?` (auto-resolved when omitted)
   * `direction`: `"up" | "down" | "left" | "right"?`
   * `key`: `"back" | "home" | "enter"?`
-* **Behavior:** Computes percentage-based swipe coordinates (20% -> 80% along screen axis, 300ms duration) or dispatches hardware key events. Requires exactly one of `direction` or `key`.
+* **Behavior:** Computes percentage-based swipe coordinates (20% -> 80% along screen axis, duration determined by `config.swipe_ms`, default `200ms`) or dispatches hardware key events. Requires exactly one of `direction` or `key`.
 
 ### Tool 9: `mobile_stay_awake`
 * **Description:** `Keep the device screen awake while it is powered, or restore normal sleep.`

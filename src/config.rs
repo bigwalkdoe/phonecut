@@ -9,6 +9,8 @@ use crate::driver::AppAction;
 #[serde(default)]
 pub struct Config {
     pub settle_ms: u64,
+    pub swipe_ms: u64,
+    pub focus_ms: u64,
     pub allow_packages: Vec<String>,
     pub deny_packages: Vec<String>,
 }
@@ -16,7 +18,9 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
-            settle_ms: 400,
+            settle_ms: 200,
+            swipe_ms: 200,
+            focus_ms: 100,
             allow_packages: Vec::new(),
             deny_packages: Vec::new(),
         }
@@ -143,7 +147,13 @@ fn apply_env_overrides(
     lookup: &impl Fn(&str) -> Option<String>,
 ) -> anyhow::Result<()> {
     if let Some(value) = lookup("PHONECUT_SETTLE_MS") {
-        config.settle_ms = parse_settle_ms(Some(&value))?;
+        config.settle_ms = parse_ms("PHONECUT_SETTLE_MS", &value)?;
+    }
+    if let Some(value) = lookup("PHONECUT_SWIPE_MS") {
+        config.swipe_ms = parse_ms("PHONECUT_SWIPE_MS", &value)?;
+    }
+    if let Some(value) = lookup("PHONECUT_FOCUS_MS") {
+        config.focus_ms = parse_ms("PHONECUT_FOCUS_MS", &value)?;
     }
     if let Some(value) = lookup("PHONECUT_ALLOW_PACKAGES") {
         config.allow_packages = parse_package_list(Some(&value));
@@ -165,13 +175,17 @@ fn parse_package_list(value: Option<&str>) -> Vec<String> {
         .unwrap_or_default()
 }
 
+fn parse_ms(name: &str, raw: &str) -> anyhow::Result<u64> {
+    raw.trim()
+        .parse::<u64>()
+        .with_context(|| format!("invalid {name} value {raw:?}"))
+}
+
+#[cfg(test)]
 fn parse_settle_ms(value: Option<&str>) -> anyhow::Result<u64> {
     match value {
-        Some(raw) => raw
-            .trim()
-            .parse::<u64>()
-            .with_context(|| format!("invalid PHONECUT_SETTLE_MS value {raw:?}")),
-        None => Ok(400),
+        Some(raw) => parse_ms("PHONECUT_SETTLE_MS", raw),
+        None => Ok(200),
     }
 }
 
@@ -183,9 +197,11 @@ mod tests {
     use crate::driver::AppAction;
 
     #[test]
-    fn default_config_uses_400ms_settle_and_no_package_filters() {
+    fn default_config_uses_fast_timings_and_no_package_filters() {
         let c = Config::default();
-        assert_eq!(c.settle_ms, 400);
+        assert_eq!(c.settle_ms, 200);
+        assert_eq!(c.swipe_ms, 200);
+        assert_eq!(c.focus_ms, 100);
         assert!(c.allow_packages.is_empty());
         assert!(c.deny_packages.is_empty());
         assert!(c.is_allowed(AppAction::Launch, "com.any.app").unwrap());
@@ -278,6 +294,8 @@ mod tests {
         std::fs::write(&path, r#"{"settle_ms": 0, "deny_packages": ["com.bad"]}"#).unwrap();
         let c = Config::load_from_path(&path).unwrap();
         assert_eq!(c.settle_ms, 0);
+        assert_eq!(c.swipe_ms, 200);
+        assert_eq!(c.focus_ms, 100);
         assert_eq!(c.deny_packages, vec!["com.bad".to_string()]);
         assert!(c.allow_packages.is_empty());
 
@@ -369,6 +387,8 @@ mod tests {
 
         let config = Config::load_from(&project, None, |key| match key {
             "PHONECUT_SETTLE_MS" => Some("250".to_string()),
+            "PHONECUT_SWIPE_MS" => Some("350".to_string()),
+            "PHONECUT_FOCUS_MS" => Some("60".to_string()),
             "PHONECUT_ALLOW_PACKAGES" => Some(" a, ,b ".to_string()),
             "PHONECUT_DENY_PACKAGES" => Some(String::new()),
             _ => None,
@@ -376,6 +396,8 @@ mod tests {
         .unwrap();
 
         assert_eq!(config.settle_ms, 250);
+        assert_eq!(config.swipe_ms, 350);
+        assert_eq!(config.focus_ms, 60);
         assert_eq!(
             config.allow_packages,
             vec!["a".to_string(), "b".to_string()]
@@ -422,6 +444,7 @@ mod tests {
         assert_eq!(parse_settle_ms(Some(" 500 ")).unwrap(), 500);
         assert!(parse_settle_ms(Some("abc")).is_err());
         assert!(parse_settle_ms(Some("-1")).is_err());
+        assert_eq!(parse_settle_ms(None).unwrap(), 200);
     }
 
     #[test]
@@ -477,7 +500,9 @@ mod tests {
     fn load_with_source_returns_none_for_defaults() {
         let empty = tempfile::tempdir().unwrap();
         let (config, source) = Config::load_from_with_source(empty.path(), None, |_| None).unwrap();
-        assert_eq!(config.settle_ms, 400);
+        assert_eq!(config.settle_ms, 200);
+        assert_eq!(config.swipe_ms, 200);
+        assert_eq!(config.focus_ms, 100);
         assert_eq!(source, None);
     }
 

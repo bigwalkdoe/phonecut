@@ -1,4 +1,6 @@
+use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
 
 use anyhow::{anyhow, bail, Context, Result};
 use tokio::process::Command;
@@ -17,6 +19,7 @@ pub struct IosDriver {
     simctl: PathBuf,
     simctl_prefix: Vec<String>,
     idb: PathBuf,
+    screen_sizes: Arc<Mutex<HashMap<String, (i32, i32)>>>,
 }
 
 impl Default for IosDriver {
@@ -31,6 +34,7 @@ impl IosDriver {
             simctl: PathBuf::from("xcrun"),
             simctl_prefix: vec!["simctl".to_string()],
             idb: PathBuf::from("idb"),
+            screen_sizes: Arc::new(Mutex::new(HashMap::new())),
         }
     }
 
@@ -39,7 +43,23 @@ impl IosDriver {
             simctl: simctl.into(),
             simctl_prefix: Vec::new(),
             idb: idb.into(),
+            screen_sizes: Arc::new(Mutex::new(HashMap::new())),
         }
+    }
+
+    fn cached_screen_size(&self, device_id: &str) -> Option<(i32, i32)> {
+        self.screen_sizes
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .get(device_id)
+            .copied()
+    }
+
+    fn cache_screen_size(&self, device_id: &str, size: (i32, i32)) {
+        self.screen_sizes
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .insert(device_id.to_string(), size);
     }
 
     async fn run(&self, tool: &PathBuf, args: &[&str]) -> Result<std::process::Output> {
@@ -203,12 +223,17 @@ impl DeviceDriver for IosDriver {
     }
 
     async fn screen_size(&self, device_id: &str) -> Result<(i32, i32)> {
+        if let Some(size) = self.cached_screen_size(device_id) {
+            return Ok(size);
+        }
         let png = self
             .run_simctl_bytes(&["io", device_id, "screenshot", "--type=png", "-"])
             .await?;
         let image = image::load_from_memory(&png).context("decoding simctl screenshot PNG")?;
         let (width, height) = image.dimensions();
-        Ok((width as i32, height as i32))
+        let size = (width as i32, height as i32);
+        self.cache_screen_size(device_id, size);
+        Ok(size)
     }
 
     async fn foreground_package(&self, device_id: &str) -> Result<String> {
@@ -264,13 +289,19 @@ impl DeviceDriver for IosDriver {
         Ok(())
     }
 
-    async fn swipe(&self, device_id: &str, direction: SwipeDirection) -> Result<()> {
+    async fn swipe(
+        &self,
+        device_id: &str,
+        direction: SwipeDirection,
+        duration_ms: u64,
+    ) -> Result<()> {
         let (width, height) = self.screen_size(device_id).await?;
         let (x1, y1, x2, y2) = sweep_coords(direction, width, height);
         let x1 = x1.to_string();
         let y1 = y1.to_string();
         let x2 = x2.to_string();
         let y2 = y2.to_string();
+        let duration_ms = duration_ms.to_string();
         self.run_string(
             &self.idb,
             &[
@@ -282,7 +313,7 @@ impl DeviceDriver for IosDriver {
                 y1.as_str(),
                 x2.as_str(),
                 y2.as_str(),
-                "300",
+                duration_ms.as_str(),
             ],
         )
         .await?;
@@ -621,6 +652,26 @@ esac
     }
 
     #[tokio::test]
+    async fn screen_size_is_cached_per_device_and_shared_across_clones() {
+        let fake = FakeTools::new(&png(320, 200));
+        let driver = IosDriver::with_tools(fake.simctl.clone(), fake.idb.clone());
+        let clone = driver.clone();
+
+        assert_eq!(driver.screen_size("SIMULATOR").await.unwrap(), (320, 200));
+        assert_eq!(clone.screen_size("SIMULATOR").await.unwrap(), (320, 200));
+        assert_eq!(driver.screen_size("OTHER").await.unwrap(), (320, 200));
+
+        let log = fake.logged("simctl");
+        assert_eq!(
+            log.lines()
+                .filter(|line| line.contains("screenshot --type=png"))
+                .count(),
+            2,
+            "screen size capture should run once per device:\n{log}"
+        );
+    }
+
+    #[tokio::test]
     async fn dump_ui_tree_parses_json_and_foreground() {
         let fake = FakeTools::new(&png(320, 200));
         let driver = IosDriver::with_tools(fake.simctl.clone(), fake.idb.clone());
@@ -686,13 +737,23 @@ esac
     }
 
     #[tokio::test]
-    async fn swipe_uses_screen_size_and_300ms() {
+    async fn swipe_uses_screen_size_and_configured_duration() {
         let fake = FakeTools::new(&png(200, 100));
         let driver = IosDriver::with_tools(fake.simctl.clone(), fake.idb.clone());
-        driver.swipe("SIMULATOR", SwipeDirection::Up).await.unwrap();
+        driver
+            .swipe("SIMULATOR", SwipeDirection::Up, 200)
+            .await
+            .unwrap();
         assert!(fake
             .logged("idb")
-            .contains("ui swipe --udid SIMULATOR 100 80 100 20 300"));
+            .contains("ui swipe --udid SIMULATOR 100 80 100 20 200"));
+        driver
+            .swipe("SIMULATOR", SwipeDirection::Down, 350)
+            .await
+            .unwrap();
+        assert!(fake
+            .logged("idb")
+            .contains("ui swipe --udid SIMULATOR 100 20 100 80 350"));
     }
 
     #[tokio::test]

@@ -1,4 +1,6 @@
+use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
 
 use anyhow::{anyhow, bail, Context, Result};
 use tokio::process::Command;
@@ -12,6 +14,7 @@ use crate::pruner::android_xml::parse_android_xml;
 #[derive(Debug, Clone)]
 pub struct AndroidDriver {
     adb: PathBuf,
+    screen_sizes: Arc<Mutex<HashMap<String, (i32, i32)>>>,
 }
 
 impl Default for AndroidDriver {
@@ -24,11 +27,30 @@ impl AndroidDriver {
     pub fn new() -> Self {
         Self {
             adb: PathBuf::from("adb"),
+            screen_sizes: Arc::new(Mutex::new(HashMap::new())),
         }
     }
 
     pub fn with_adb(path: impl Into<PathBuf>) -> Self {
-        Self { adb: path.into() }
+        Self {
+            adb: path.into(),
+            screen_sizes: Arc::new(Mutex::new(HashMap::new())),
+        }
+    }
+
+    fn cached_screen_size(&self, device_id: &str) -> Option<(i32, i32)> {
+        self.screen_sizes
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .get(device_id)
+            .copied()
+    }
+
+    fn cache_screen_size(&self, device_id: &str, size: (i32, i32)) {
+        self.screen_sizes
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .insert(device_id.to_string(), size);
     }
 
     async fn run(&self, args: &[&str]) -> Result<std::process::Output> {
@@ -213,17 +235,30 @@ impl DeviceDriver for AndroidDriver {
     async fn list_devices(&self) -> Result<Vec<DeviceInfo>> {
         let output = self.run_string(&["devices", "-l"]).await?;
         let mut devices = parse_adb_devices(&output);
-        for device in &mut devices {
+        let mut pending = tokio::task::JoinSet::new();
+        for (index, device) in devices.iter().enumerate() {
             if device.state == "device" {
-                let serial = device.device_id.as_str();
-                if let Ok(version) = self
-                    .run_string(&["-s", serial, "shell", "getprop", "ro.build.version.release"])
-                    .await
-                {
-                    let version = version.trim();
-                    if !version.is_empty() {
-                        device.os_version = version.to_string();
-                    }
+                let serial = device.device_id.clone();
+                let driver = self.clone();
+                pending.spawn(async move {
+                    let version = driver
+                        .run_string(&[
+                            "-s",
+                            &serial,
+                            "shell",
+                            "getprop",
+                            "ro.build.version.release",
+                        ])
+                        .await;
+                    (index, version)
+                });
+            }
+        }
+        while let Some(joined) = pending.join_next().await {
+            if let Ok((index, Ok(version))) = joined {
+                let version = version.trim();
+                if !version.is_empty() {
+                    devices[index].os_version = version.to_string();
                 }
             }
         }
@@ -231,10 +266,16 @@ impl DeviceDriver for AndroidDriver {
     }
 
     async fn screen_size(&self, device_id: &str) -> Result<(i32, i32)> {
+        if let Some(size) = self.cached_screen_size(device_id) {
+            return Ok(size);
+        }
         let output = self
             .run_string(&["-s", device_id, "shell", "wm", "size"])
             .await?;
-        parse_wm_size(&output).ok_or_else(|| anyhow!("could not parse screen size from: {output}"))
+        let size = parse_wm_size(&output)
+            .ok_or_else(|| anyhow!("could not parse screen size from: {output}"))?;
+        self.cache_screen_size(device_id, size);
+        Ok(size)
     }
 
     async fn foreground_package(&self, device_id: &str) -> Result<String> {
@@ -248,23 +289,24 @@ impl DeviceDriver for AndroidDriver {
         // `exec-out` (not `shell`): uiautomator writes the XML to /dev/tty, and
         // only exec-out wires that to adb's stdout. Through `shell` the device
         // has no tty and the dump silently comes back empty.
-        let xml = self
-            .run_string(&[
-                "-s",
-                device_id,
-                "exec-out",
-                "uiautomator",
-                "dump",
-                "/dev/tty",
-            ])
-            .await
-            .with_context(|| format!("dumping uiautomator hierarchy for {device_id}"))?;
+        let dump_args = [
+            "-s",
+            device_id,
+            "exec-out",
+            "uiautomator",
+            "dump",
+            "/dev/tty",
+        ];
+        let foreground_args = ["-s", device_id, "shell", "dumpsys", "window", "windows"];
+        let (xml_result, foreground_result) = tokio::join!(
+            self.run_string(&dump_args),
+            self.run_string(&foreground_args)
+        );
+        let xml =
+            xml_result.with_context(|| format!("dumping uiautomator hierarchy for {device_id}"))?;
         let root = parse_android_xml(&xml)
             .with_context(|| format!("parsing uiautomator dump for {device_id}"))?;
-        let foreground_output = self
-            .run_string(&["-s", device_id, "shell", "dumpsys", "window", "windows"])
-            .await
-            .unwrap_or_default();
+        let foreground_output = foreground_result.unwrap_or_default();
         Ok((parse_android_foreground(&foreground_output), root))
     }
 
@@ -310,13 +352,19 @@ impl DeviceDriver for AndroidDriver {
         Ok(())
     }
 
-    async fn swipe(&self, device_id: &str, direction: SwipeDirection) -> Result<()> {
+    async fn swipe(
+        &self,
+        device_id: &str,
+        direction: SwipeDirection,
+        duration_ms: u64,
+    ) -> Result<()> {
         let (width, height) = self.screen_size(device_id).await?;
         let (x1, y1, x2, y2) = sweep_coords(direction, width, height);
         let x1 = x1.to_string();
         let y1 = y1.to_string();
         let x2 = x2.to_string();
         let y2 = y2.to_string();
+        let duration_ms = duration_ms.to_string();
         self.run_string(&[
             "-s",
             device_id,
@@ -327,7 +375,7 @@ impl DeviceDriver for AndroidDriver {
             y1.as_str(),
             x2.as_str(),
             y2.as_str(),
-            "300",
+            duration_ms.as_str(),
         ])
         .await?;
         Ok(())
@@ -629,6 +677,52 @@ esac
     }
 
     #[tokio::test]
+    async fn list_devices_enriches_os_versions_in_parallel() {
+        let dir = tempfile::tempdir().unwrap();
+        let log = dir.path().join("adb.log");
+        let script = dir.path().join("adb");
+        let body = format!(
+            r#"#!/bin/sh
+printf '%s\n' "$*" >> {log}
+case "$*" in
+  "devices -l")
+    printf 'List of devices attached\nslow-1\tdevice\tmodel:One\nslow-2\tdevice\tmodel:Two\n'
+    ;;
+  *"-s slow-1 shell getprop ro.build.version.release"*)
+    sleep 0.25
+    printf '14\n'
+    ;;
+  *"-s slow-2 shell getprop ro.build.version.release"*)
+    sleep 0.25
+    printf '15\n'
+    ;;
+  *)
+    printf 'unexpected: %s\n' "$*" >&2
+    exit 1
+    ;;
+esac
+"#,
+            log = log.display()
+        );
+        crate::driver::write_executable_script(&script, &body).unwrap();
+        let driver = AndroidDriver::with_adb(script);
+
+        let start = std::time::Instant::now();
+        let devices = driver.list_devices().await.unwrap();
+        let elapsed = start.elapsed();
+
+        assert_eq!(devices.len(), 2);
+        assert_eq!(devices[0].device_id, "slow-1");
+        assert_eq!(devices[0].os_version, "14");
+        assert_eq!(devices[1].device_id, "slow-2");
+        assert_eq!(devices[1].os_version, "15");
+        assert!(
+            elapsed < std::time::Duration::from_millis(450),
+            "getprop calls should overlap; elapsed {elapsed:?}"
+        );
+    }
+
+    #[tokio::test]
     async fn screen_size_parses_wm_size() {
         let fake = FakeAdb::new(XML, LOGCAT, SCREENSHOT);
         let driver = AndroidDriver::with_adb(fake.script.clone());
@@ -637,6 +731,33 @@ esac
             (1080, 1920)
         );
         assert!(fake.logged().contains("wm size"));
+    }
+
+    #[tokio::test]
+    async fn screen_size_is_cached_per_device_and_shared_across_clones() {
+        let fake = FakeAdb::new(XML, LOGCAT, SCREENSHOT);
+        let driver = AndroidDriver::with_adb(fake.script.clone());
+        let clone = driver.clone();
+
+        assert_eq!(
+            driver.screen_size("emulator-5554").await.unwrap(),
+            (1080, 1920)
+        );
+        assert_eq!(
+            clone.screen_size("emulator-5554").await.unwrap(),
+            (1080, 1920)
+        );
+        assert_eq!(
+            driver.screen_size("other-device").await.unwrap(),
+            (1080, 1920)
+        );
+
+        let log = fake.logged();
+        assert_eq!(
+            log.lines().filter(|line| line.contains("wm size")).count(),
+            2,
+            "wm size should run once per device:\n{log}"
+        );
     }
 
     #[tokio::test]
@@ -679,6 +800,49 @@ esac
     }
 
     #[tokio::test]
+    async fn dump_ui_tree_fetches_xml_and_foreground_in_parallel() {
+        let dir = tempfile::tempdir().unwrap();
+        let xml_path = dir.path().join("ui.xml");
+        let log = dir.path().join("adb.log");
+        std::fs::write(&xml_path, XML).unwrap();
+        let script = dir.path().join("adb");
+        let body = format!(
+            r#"#!/bin/sh
+printf '%s\n' "$*" >> {log}
+case "$*" in
+  *"exec-out uiautomator dump /dev/tty"*)
+    sleep 0.25
+    cat {xml}
+    ;;
+  *"shell dumpsys window windows"*)
+    sleep 0.25
+    printf 'mCurrentFocus=Window{{u0a123/com.example.app/.MainActivity l 1 2}}\n'
+    ;;
+  *)
+    printf 'unexpected: %s\n' "$*" >&2
+    exit 1
+    ;;
+esac
+"#,
+            log = log.display(),
+            xml = xml_path.display()
+        );
+        crate::driver::write_executable_script(&script, &body).unwrap();
+        let driver = AndroidDriver::with_adb(script);
+
+        let start = std::time::Instant::now();
+        let (foreground, root) = driver.dump_ui_tree("emulator-5554").await.unwrap();
+        let elapsed = start.elapsed();
+
+        assert_eq!(foreground, "com.example.app/.MainActivity");
+        assert_eq!(root.class_name, "android.widget.FrameLayout");
+        assert!(
+            elapsed < std::time::Duration::from_millis(450),
+            "uiautomator and dumpsys should overlap; elapsed {elapsed:?}"
+        );
+    }
+
+    #[tokio::test]
     async fn tap_and_long_press_use_expected_commands() {
         let fake = FakeAdb::new(XML, LOGCAT, SCREENSHOT);
         let driver = AndroidDriver::with_adb(fake.script.clone());
@@ -701,14 +865,19 @@ esac
     }
 
     #[tokio::test]
-    async fn swipe_uses_screen_size_and_300ms() {
+    async fn swipe_uses_screen_size_and_configured_duration() {
         let fake = FakeAdb::new(XML, LOGCAT, SCREENSHOT);
         let driver = AndroidDriver::with_adb(fake.script.clone());
         driver
-            .swipe("emulator-5554", SwipeDirection::Up)
+            .swipe("emulator-5554", SwipeDirection::Up, 200)
             .await
             .unwrap();
-        assert!(fake.logged().contains("input swipe 540 1536 540 384 300"));
+        assert!(fake.logged().contains("input swipe 540 1536 540 384 200"));
+        driver
+            .swipe("emulator-5554", SwipeDirection::Down, 350)
+            .await
+            .unwrap();
+        assert!(fake.logged().contains("input swipe 540 384 540 1536 350"));
     }
 
     #[tokio::test]

@@ -14,8 +14,6 @@ use crate::pruner::prune_tree_opts;
 use crate::state::ref_cache::RefCache;
 use crate::vision;
 
-const FOCUS_DELAY_MS: u64 = 150;
-
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
 pub enum ToolContent {
@@ -265,17 +263,29 @@ impl ToolExecutor {
         let count = (args.duration_seconds.max(1) * fps).min(60) as usize;
         let interval = Duration::from_millis(u64::from(1000 / fps));
 
-        let mut content = Vec::with_capacity(count);
+        // Frame k starts at k*interval, sleeping only the remainder after the
+        // previous capture, and each frame's host-side encode runs off the
+        // capture loop so it overlaps with the next screenshot instead of
+        // stacking a full interval on top of capture+encode time.
+        let start = tokio::time::Instant::now();
+        let mut encoders: Vec<tokio::task::JoinHandle<Result<String>>> = Vec::with_capacity(count);
         for index in 0..count {
+            tokio::time::sleep_until(start + interval * index as u32).await;
             let png = driver.screenshot_png(&device_id).await?;
-            let frame = vision::annotate(&png, &[], screen_size, args.max_dimension, false)?;
+            let max_dimension = args.max_dimension;
+            encoders.push(tokio::task::spawn_blocking(move || {
+                let frame = vision::annotate(&png, &[], screen_size, max_dimension, false)?;
+                Ok(base64::engine::general_purpose::STANDARD.encode(frame))
+            }));
+        }
+
+        let mut content = Vec::with_capacity(count);
+        for handle in encoders {
+            let data = handle.await.context("encoding captured frame")??;
             content.push(ToolContent::Image {
-                data: base64::engine::general_purpose::STANDARD.encode(frame),
+                data,
                 mime_type: "image/png".to_string(),
             });
-            if index + 1 < count {
-                tokio::time::sleep(interval).await;
-            }
         }
         Ok(ToolResult {
             content,
@@ -322,7 +332,9 @@ impl ToolExecutor {
             let (x, y) = rect.center();
             let driver = self.driver_for(&device_id);
             driver.tap(&device_id, x, y, false).await?;
-            tokio::time::sleep(Duration::from_millis(FOCUS_DELAY_MS)).await;
+            if self.config.focus_ms > 0 {
+                tokio::time::sleep(Duration::from_millis(self.config.focus_ms)).await;
+            }
         }
         let driver = self.driver_for(&device_id);
         driver
@@ -339,7 +351,9 @@ impl ToolExecutor {
         let text = match (args.direction, args.key) {
             (Some(direction), None) => {
                 let name = direction.as_name();
-                driver.swipe(&device_id, direction.into()).await?;
+                driver
+                    .swipe(&device_id, direction.into(), self.config.swipe_ms)
+                    .await?;
                 format!("Swiped {name}")
             }
             (None, Some(key)) => {
@@ -651,6 +665,7 @@ pub struct SwipeOrKeyArgs {
 pub(crate) mod test_support {
     use super::*;
     use crate::driver::{AppAction, DeviceInfo, DeviceKey, Platform, Rect, SwipeDirection};
+    use std::sync::atomic::{AtomicU32, Ordering};
     use std::sync::Mutex;
 
     pub fn device(platform: Platform, id: &str) -> DeviceInfo {
@@ -710,6 +725,14 @@ pub(crate) mod test_support {
         cursor.into_inner()
     }
 
+    /// A 4x4 solid PNG whose red channel encodes `value`, for ordering checks.
+    pub fn sample_png_with_pixel(value: u8) -> Vec<u8> {
+        let img = image::RgbaImage::from_pixel(4, 4, image::Rgba([value, 0, 0, 255]));
+        let mut cursor = std::io::Cursor::new(Vec::new());
+        img.write_to(&mut cursor, image::ImageFormat::Png).unwrap();
+        cursor.into_inner()
+    }
+
     pub struct MockDriver {
         pub calls: Mutex<Vec<String>>,
         pub devices: Vec<DeviceInfo>,
@@ -718,6 +741,9 @@ pub(crate) mod test_support {
         pub foreground: String,
         pub tree: Option<crate::driver::RawUiNode>,
         pub png: Vec<u8>,
+        pub png_delay_ms: u64,
+        pub vary_png: bool,
+        pub png_counter: AtomicU32,
         pub logs: String,
         pub app_output: String,
     }
@@ -732,6 +758,9 @@ pub(crate) mod test_support {
                 foreground: String::new(),
                 tree: None,
                 png: Vec::new(),
+                png_delay_ms: 0,
+                vary_png: false,
+                png_counter: AtomicU32::new(0),
                 logs: String::new(),
                 app_output: "Ok".to_string(),
             }
@@ -797,8 +826,13 @@ pub(crate) mod test_support {
             Ok(())
         }
 
-        async fn swipe(&self, device_id: &str, direction: SwipeDirection) -> anyhow::Result<()> {
-            self.record(format!("swipe:{device_id}:{direction:?}"));
+        async fn swipe(
+            &self,
+            device_id: &str,
+            direction: SwipeDirection,
+            duration_ms: u64,
+        ) -> anyhow::Result<()> {
+            self.record(format!("swipe:{device_id}:{direction:?}:{duration_ms}"));
             Ok(())
         }
 
@@ -823,8 +857,16 @@ pub(crate) mod test_support {
         }
 
         async fn screenshot_png(&self, device_id: &str) -> anyhow::Result<Vec<u8>> {
+            if self.png_delay_ms > 0 {
+                tokio::time::sleep(std::time::Duration::from_millis(self.png_delay_ms)).await;
+            }
             self.record(format!("screenshot_png:{device_id}"));
-            Ok(self.png.clone())
+            if self.vary_png {
+                let value = self.png_counter.fetch_add(1, Ordering::Relaxed) as u8;
+                Ok(sample_png_with_pixel(value))
+            } else {
+                Ok(self.png.clone())
+            }
         }
 
         async fn foreground_package(&self, device_id: &str) -> anyhow::Result<String> {
@@ -1012,6 +1054,80 @@ mod tests {
                 .count(),
             3
         );
+    }
+
+    #[tokio::test]
+    async fn capture_frames_pace_against_the_schedule_not_capture_time() {
+        let android = Arc::new(MockDriver {
+            devices: vec![device(Platform::Android, "emulator-5554")],
+            png: sample_png(4, 4),
+            png_delay_ms: 150,
+            ..Default::default()
+        });
+        let ios = Arc::new(MockDriver::default());
+        let (tools, _, _) = tools_with(android, ios);
+
+        let start = std::time::Instant::now();
+        let result = tools
+            .call(
+                "mobile_capture_frames",
+                json!({"device_id": "emulator-5554", "duration_seconds": 1, "fps": 2}),
+            )
+            .await
+            .expect("result");
+        let elapsed = start.elapsed();
+
+        assert!(!result.is_error, "unexpected error: {result:?}");
+        assert_eq!(result.content.len(), 2);
+        // Two frames at 2fps sit on a 500ms schedule; each capture costs
+        // 150ms, so the burst should finish near 650ms. The old
+        // capture-then-sleep(full interval) loop took 150+500+150 = 800ms.
+        assert!(
+            elapsed >= std::time::Duration::from_millis(645),
+            "frames must not run faster than the schedule: {elapsed:?}"
+        );
+        assert!(
+            elapsed < std::time::Duration::from_millis(790),
+            "inter-frame sleep must be deadline-based, not on top of capture time: {elapsed:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn capture_frames_encode_off_thread_and_preserve_order() {
+        let android = Arc::new(MockDriver {
+            devices: vec![device(Platform::Android, "emulator-5554")],
+            vary_png: true,
+            ..Default::default()
+        });
+        let ios = Arc::new(MockDriver::default());
+        let (tools, _, _) = tools_with(android, ios);
+
+        let result = tools
+            .call(
+                "mobile_capture_frames",
+                json!({"device_id": "emulator-5554", "duration_seconds": 1, "fps": 5}),
+            )
+            .await
+            .expect("result");
+
+        assert!(!result.is_error, "unexpected error: {result:?}");
+        assert_eq!(result.content.len(), 5);
+        for (index, content) in result.content.iter().enumerate() {
+            let ToolContent::Image { data, .. } = content else {
+                panic!("expected image content at index {index}, got {content:?}");
+            };
+            let bytes = base64::engine::general_purpose::STANDARD
+                .decode(data)
+                .expect("valid base64");
+            let frame = image::load_from_memory(&bytes)
+                .expect("valid png")
+                .to_rgba8();
+            assert_eq!(
+                frame.get_pixel(0, 0).0[0],
+                index as u8,
+                "frame {index} arrived out of order"
+            );
+        }
     }
 
     #[tokio::test]
@@ -1328,6 +1444,7 @@ mod tests {
             settle_ms: 0,
             allow_packages: vec!["com.example.*".to_string()],
             deny_packages: vec!["com.evil.*".to_string()],
+            ..Config::default()
         };
         let tools = ToolExecutor::with_drivers(config, android.clone(), ios);
 
@@ -1529,6 +1646,7 @@ mod tests {
         let ios = Arc::new(MockDriver::default());
         let config = Config {
             settle_ms: 0,
+            focus_ms: 25,
             ..Config::default()
         };
         let tools = ToolExecutor::with_drivers(config, android.clone(), ios);
@@ -1556,8 +1674,8 @@ mod tests {
         let elapsed = start.elapsed();
         assert!(!result.is_error, "{}", result.content[0].text());
         assert!(
-            elapsed >= std::time::Duration::from_millis(150),
-            "expected >=150ms, got {elapsed:?}"
+            elapsed >= std::time::Duration::from_millis(25),
+            "expected >=25ms configured focus delay, got {elapsed:?}"
         );
         assert_eq!(
             android.calls(),
@@ -1602,6 +1720,7 @@ mod tests {
         let ios = Arc::new(MockDriver::default());
         let config = Config {
             settle_ms: 0,
+            swipe_ms: 350,
             ..Config::default()
         };
         let tools = ToolExecutor::with_drivers(config, android.clone(), ios);
@@ -1615,7 +1734,10 @@ mod tests {
             .unwrap();
         assert!(!up.is_error, "{}", up.content[0].text());
         assert_eq!(up.content[0].text(), "Swiped up");
-        assert_eq!(android.calls(), vec!["swipe:emulator-5554:Up".to_string()]);
+        assert_eq!(
+            android.calls(),
+            vec!["swipe:emulator-5554:Up:350".to_string()]
+        );
 
         let back = tools
             .call(
@@ -1639,7 +1761,11 @@ mod tests {
                 .await
                 .unwrap();
             assert_eq!(r.content[0].text(), format!("Swiped {dir}"));
-            assert!(android.calls().last().unwrap().ends_with(expected));
+            assert!(android
+                .calls()
+                .last()
+                .unwrap()
+                .ends_with(&format!("{expected}:350")));
         }
         for (key, expected) in [("home", "Home"), ("enter", "Enter")] {
             let r = tools
