@@ -531,53 +531,49 @@ impl ToolExecutor {
     }
 }
 
-fn batch_exec(
-    executor: &ToolExecutor,
-    args: Value,
-) -> impl std::future::Future<Output = anyhow::Result<ToolResult>> + '_ {
-    async move {
-        let args: BatchArgs = parse_args(args)?;
-        if args.steps.is_empty() {
-            bail!("batch requires at least one step");
-        }
-        if args.steps.len() > MAX_BATCH_STEPS {
-            bail!(
-                "batch supports at most {MAX_BATCH_STEPS} steps (got {})",
-                args.steps.len()
-            );
-        }
-        validate_batch_steps(&args.steps)?;
-        let device_id = executor.resolve_device(args.device_id.as_deref()).await?;
-        let dry_run = args.dry_run.unwrap_or(executor.config.dry_run);
-        let batch_settle = ToolExecutor::resolve_action_settle_ms(args.settle_ms);
-        let return_tree = args.return_tree.unwrap_or(true);
-        let return_diff = args.return_diff.unwrap_or(true);
+async fn batch_exec(executor: &ToolExecutor, args: Value) -> Result<ToolResult> {
+    let args: BatchArgs = parse_args(args)?;
+    if args.steps.is_empty() {
+        bail!("batch requires at least one step");
+    }
+    if args.steps.len() > MAX_BATCH_STEPS {
+        bail!(
+            "batch supports at most {MAX_BATCH_STEPS} steps (got {})",
+            args.steps.len()
+        );
+    }
+    validate_batch_steps(&args.steps)?;
+    let device_id = executor.resolve_device(args.device_id.as_deref()).await?;
+    let dry_run = args.dry_run.unwrap_or(executor.config.dry_run);
+    let batch_settle = ToolExecutor::resolve_action_settle_ms(args.settle_ms);
+    let return_tree = args.return_tree.unwrap_or(true);
+    let return_diff = args.return_diff.unwrap_or(true);
 
-        let keywords: Vec<String> = executor
-            .config
-            .confirm_keywords
-            .iter()
-            .map(|keyword| keyword.to_lowercase())
-            .filter(|keyword| !keyword.is_empty())
-            .collect();
-        let resource_patterns: Vec<globset::Glob> = executor
-            .config
-            .confirm_resource_ids
-            .iter()
-            .map(|pattern| {
-                globset::Glob::new(pattern)
-                    .with_context(|| format!("invalid confirm_resource_ids pattern {pattern:?}"))
-            })
-            .collect::<anyhow::Result<Vec<_>>>()?;
+    let keywords: Vec<String> = executor
+        .config
+        .confirm_keywords
+        .iter()
+        .map(|keyword| keyword.to_lowercase())
+        .filter(|keyword| !keyword.is_empty())
+        .collect();
+    let resource_patterns: Vec<globset::Glob> = executor
+        .config
+        .confirm_resource_ids
+        .iter()
+        .map(|pattern| {
+            globset::Glob::new(pattern)
+                .with_context(|| format!("invalid confirm_resource_ids pattern {pattern:?}"))
+        })
+        .collect::<anyhow::Result<Vec<_>>>()?;
 
-        let (_baseline_foreground, baseline) = executor.capture_tree(&device_id, true).await?;
+    let (_baseline_foreground, baseline) = executor.capture_tree(&device_id, true).await?;
 
-        if dry_run {
-            let mut report = String::new();
-            let mut blocked_step: Option<usize> = None;
-            for (index, step) in args.steps.iter().enumerate() {
-                let step_no = index + 1;
-                match step {
+    if dry_run {
+        let mut report = String::new();
+        let mut blocked_step: Option<usize> = None;
+        for (index, step) in args.steps.iter().enumerate() {
+            let step_no = index + 1;
+            match step {
                     BatchStep::Tap(step) => match step.ref_id {
                         Some(ref_id) => match find_node_by_ref(&baseline.root, ref_id) {
                             Some(node) => {
@@ -643,109 +639,107 @@ fn batch_exec(
                         ));
                     }
                 }
-            }
-
-            let mut out = format!(
-                "Dry run: {} step(s) planned, nothing executed.\n\n{}",
-                args.steps.len(),
-                report
-            );
-            match blocked_step {
-                Some(step_no) => out.push_str(&format!(
-                    "\nResult: would abort before step {step_no}; no device changes were made.\n"
-                )),
-                None => out.push_str("\nResult: OK; no destructive-action blocks found.\n"),
-            }
-            return Ok(ToolResult::text(out));
         }
 
-        let started = std::time::Instant::now();
-        let mut summaries: Vec<String> = Vec::new();
-        for (index, step) in args.steps.iter().enumerate() {
-            let step_no = index + 1;
-            if let Some(ref_id) = step_ref_id(step) {
-                let (_foreground, pruned) = executor.capture_tree(&device_id, true).await?;
-                if let BatchStep::Tap(_) = step {
-                    if !args.confirm {
-                        if let Some(node) = find_node_by_ref(&pruned.root, ref_id) {
-                            if let Some(reason) =
-                                guardrail_reason(node, &keywords, &resource_patterns)
-                            {
-                                return Err(batch_abort(
-                                    step_no,
-                                    args.steps.len(),
-                                    format!("destructive tap blocked by {reason}"),
-                                    &pruned,
-                                    &baseline,
-                                    return_tree,
-                                    return_diff,
-                                ));
-                            }
-                        } else {
+        let mut out = format!(
+            "Dry run: {} step(s) planned, nothing executed.\n\n{}",
+            args.steps.len(),
+            report
+        );
+        match blocked_step {
+            Some(step_no) => out.push_str(&format!(
+                "\nResult: would abort before step {step_no}; no device changes were made.\n"
+            )),
+            None => out.push_str("\nResult: OK; no destructive-action blocks found.\n"),
+        }
+        return Ok(ToolResult::text(out));
+    }
+
+    let started = std::time::Instant::now();
+    let mut summaries: Vec<String> = Vec::new();
+    for (index, step) in args.steps.iter().enumerate() {
+        let step_no = index + 1;
+        if let Some(ref_id) = step_ref_id(step) {
+            let (_foreground, pruned) = executor.capture_tree(&device_id, true).await?;
+            if let BatchStep::Tap(_) = step {
+                if !args.confirm {
+                    if let Some(node) = find_node_by_ref(&pruned.root, ref_id) {
+                        if let Some(reason) = guardrail_reason(node, &keywords, &resource_patterns)
+                        {
                             return Err(batch_abort(
                                 step_no,
                                 args.steps.len(),
-                                format!("ref {ref_id} is not present in the current tree"),
+                                format!("destructive tap blocked by {reason}"),
                                 &pruned,
                                 &baseline,
                                 return_tree,
                                 return_diff,
                             ));
                         }
+                    } else {
+                        return Err(batch_abort(
+                            step_no,
+                            args.steps.len(),
+                            format!("ref {ref_id} is not present in the current tree"),
+                            &pruned,
+                            &baseline,
+                            return_tree,
+                            return_diff,
+                        ));
                     }
                 }
             }
+        }
 
-            let tool_args = step_tool_args(step, batch_settle, &device_id);
-            let outcome = match step {
-                BatchStep::Tap(_) => executor.handle_tap(tool_args).await,
-                BatchStep::InputText(_) => executor.handle_input_text(tool_args).await,
-                BatchStep::SwipeOrKey(_) => executor.handle_swipe_or_key(tool_args).await,
-                BatchStep::WaitFor(_) => executor.handle_wait_for(tool_args).await,
-            };
-            match outcome {
-                Ok(result) => {
-                    let summary = first_non_empty_line(&tool_result_text(&result));
-                    summaries.push(format!("{step_no}. {summary}"));
-                }
-                Err(err) => {
-                    let message = format!("{err:#}");
-                    let (_foreground, pruned) = executor.capture_tree(&device_id, true).await?;
-                    return Err(batch_abort(
-                        step_no,
-                        args.steps.len(),
-                        message,
-                        &pruned,
-                        &baseline,
-                        return_tree,
-                        return_diff,
-                    ));
-                }
+        let tool_args = step_tool_args(step, batch_settle, &device_id);
+        let outcome = match step {
+            BatchStep::Tap(_) => executor.handle_tap(tool_args).await,
+            BatchStep::InputText(_) => executor.handle_input_text(tool_args).await,
+            BatchStep::SwipeOrKey(_) => executor.handle_swipe_or_key(tool_args).await,
+            BatchStep::WaitFor(_) => executor.handle_wait_for(tool_args).await,
+        };
+        match outcome {
+            Ok(result) => {
+                let summary = first_non_empty_line(&tool_result_text(&result));
+                summaries.push(format!("{step_no}. {summary}"));
+            }
+            Err(err) => {
+                let message = format!("{err:#}");
+                let (_foreground, pruned) = executor.capture_tree(&device_id, true).await?;
+                return Err(batch_abort(
+                    step_no,
+                    args.steps.len(),
+                    message,
+                    &pruned,
+                    &baseline,
+                    return_tree,
+                    return_diff,
+                ));
             }
         }
-
-        let (_foreground, final_tree) = executor.capture_tree(&device_id, true).await?;
-        let elapsed = started.elapsed();
-        let mut out = format!(
-            "Batch completed: {}/{} steps in {elapsed:?}.\n\n",
-            args.steps.len(),
-            args.steps.len()
-        );
-        for summary in &summaries {
-            out.push_str(summary);
-            out.push('\n');
-        }
-        if return_tree {
-            out.push_str("\nFinal tree:\n");
-            out.push_str(final_tree.markdown.trim_end());
-            out.push('\n');
-        }
-        if return_diff {
-            out.push_str("\nDiff vs batch start:\n");
-            out.push_str(&render_diff(&baseline, &final_tree));
-        }
-        Ok(ToolResult::text(out))
     }
+
+    let (_foreground, final_tree) = executor.capture_tree(&device_id, true).await?;
+    let elapsed = started.elapsed();
+    let mut out = format!(
+        "Batch completed: {}/{} steps in {elapsed:?}.\n\n",
+        args.steps.len(),
+        args.steps.len()
+    );
+    for summary in &summaries {
+        out.push_str(summary);
+        out.push('\n');
+    }
+    if return_tree {
+        out.push_str("\nFinal tree:\n");
+        out.push_str(final_tree.markdown.trim_end());
+        out.push('\n');
+    }
+    if return_diff {
+        out.push_str("\nDiff vs batch start:\n");
+        out.push_str(&render_diff(&baseline, &final_tree));
+    }
+    Ok(ToolResult::text(out))
 }
 
 fn validate_batch_steps(steps: &[BatchStep]) -> anyhow::Result<()> {
@@ -853,25 +847,22 @@ fn guardrail_reason(
 }
 
 fn find_node_by_ref(root: &RawUiNode, target: u32) -> Option<&RawUiNode> {
-    fn walk(node: &RawUiNode, next_ref: &mut u32, target: u32, found: &mut Option<&RawUiNode>) {
+    // Refs are assigned in DFS pre-order to clickable nodes only (matching
+    // the pruner's `assign_refs`), starting at 1.
+    let mut next_ref = 1u32;
+    let mut stack = vec![root];
+    while let Some(node) = stack.pop() {
         if node.clickable {
-            if *next_ref == target {
-                *found = Some(node);
-                return;
+            if next_ref == target {
+                return Some(node);
             }
-            *next_ref += 1;
+            next_ref += 1;
         }
-        for child in &node.children {
-            walk(child, next_ref, target, found);
-            if found.is_some() {
-                return;
-            }
+        for child in node.children.iter().rev() {
+            stack.push(child);
         }
     }
-    let mut next_ref = 1u32;
-    let mut found = None;
-    walk(root, &mut next_ref, target, &mut found);
-    found
+    None
 }
 
 fn render_diff(previous: &PrunedTree, current: &PrunedTree) -> String {
