@@ -5,6 +5,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.8.0] - 2026-12-20
+
+### Added
+
+- `mobile_batch_actions` MCP tool and `phonecut batch` CLI command: run up to 10
+  ordered `tap` / `input_text` / `swipe_or_key` / `wait_for` steps with per-step
+  `settle_ms`, abort on the first failure with step index, error, latest tree,
+  and a diff against the pre-batch tree, and a single consolidated final tree.
+  Refs are refreshed before ref-based steps. Steps can be supplied as a JSON
+  file (`--steps-json`, `-` for stdin) and/or repeatable `--step` flags.
+- Destructive-action guardrails: `confirm_keywords` (default `pay`, `purchase`,
+  `delete`, `transfer`, `send`) and optional `confirm_resource_ids` globs in
+  config block matching taps in batches. Batches accept `dry_run: Option<bool>`
+  (falling back to config `dry_run`) to preview planned/blocked steps without
+  touching the device, and `confirm` to bypass a block deliberately. Blocked
+  steps report the target ref, class, text, content-desc, resource id, bounds,
+  and the matched rule.
+
 ## [0.7.0] - 2026-12-20
 
 ### Added

@@ -90,6 +90,33 @@ enum Commands {
         #[arg(long)]
         no_tree: bool,
     },
+    #[command(name = "batch")]
+    Batch {
+        /// JSON file (or "-" for stdin) with {"steps":[...]} or a steps array.
+        #[arg(long)]
+        steps_json: Option<String>,
+        /// Inline JSON step object; repeatable and appended to --steps-json.
+        #[arg(long = "step", value_name = "JSON")]
+        step: Vec<String>,
+        /// Default settle delay for non-wait steps (default 350, clamped 0..=5000).
+        #[arg(long)]
+        settle_ms: Option<u64>,
+        /// Preview without executing; report planned/blocked steps.
+        #[arg(long)]
+        dry_run: bool,
+        /// Execute even when a destructive-action rule would block a tap.
+        #[arg(long)]
+        confirm: bool,
+        /// Override `dry_run` in config and execute.
+        #[arg(long)]
+        no_dry_run: bool,
+        /// Omit the final tree from the output.
+        #[arg(long)]
+        no_tree: bool,
+        /// Omit the diff against the pre-batch tree.
+        #[arg(long)]
+        no_diff: bool,
+    },
     Config {
         #[command(subcommand)]
         command: ConfigCmd,
@@ -316,6 +343,32 @@ pub async fn run() -> Result<()> {
                     timeout_ms,
                     poll_interval_ms,
                     no_tree,
+                },
+                json,
+            )
+            .await
+        }
+        Commands::Batch {
+            steps_json,
+            step,
+            settle_ms,
+            dry_run,
+            confirm,
+            no_dry_run,
+            no_tree,
+            no_diff,
+        } => {
+            commands::cmd_batch(
+                device.as_deref(),
+                commands::BatchRequest {
+                    steps_json,
+                    step,
+                    settle_ms,
+                    dry_run,
+                    confirm,
+                    no_dry_run,
+                    no_tree,
+                    no_diff,
                 },
                 json,
             )
@@ -743,6 +796,37 @@ mod tests {
                 timeout_ms: 5000,
                 poll_interval_ms: 250,
                 no_tree: true
+            }
+        );
+    }
+
+    #[test]
+    fn cli_parses_batch() {
+        assert_eq!(
+            Cli::try_parse_from([
+                "phonecut",
+                "batch",
+                "--steps-json",
+                "steps.json",
+                "--step",
+                r#"{"action":"tap","ref_id":1}"#,
+                "--settle-ms",
+                "0",
+                "--dry-run",
+                "--confirm",
+                "--no-diff",
+            ])
+            .unwrap()
+            .command,
+            Commands::Batch {
+                steps_json: Some("steps.json".to_string()),
+                step: vec![r#"{"action":"tap","ref_id":1}"#.to_string()],
+                settle_ms: Some(0),
+                dry_run: true,
+                confirm: true,
+                no_dry_run: false,
+                no_tree: false,
+                no_diff: true,
             }
         );
     }

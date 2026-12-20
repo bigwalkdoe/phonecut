@@ -236,14 +236,14 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn tools_list_returns_all_twelve_tools() {
+    async fn tools_list_returns_all_thirteen_tools() {
         let server = McpServer::new(test_tools());
         let resp = server
             .handle_message(json!({"jsonrpc":"2.0","id":3,"method":"tools/list","params":{}}))
             .await
             .expect("response");
         let tools = resp["result"]["tools"].as_array().expect("tools array");
-        assert_eq!(tools.len(), 12);
+        assert_eq!(tools.len(), 13);
     }
 
     #[tokio::test]

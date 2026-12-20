@@ -11,6 +11,17 @@ pub struct Config {
     pub settle_ms: u64,
     pub allow_packages: Vec<String>,
     pub deny_packages: Vec<String>,
+    /// Substrings (case-insensitive) that mark a tap as destructive and
+    /// require explicit confirmation in batches.
+    #[serde(default = "default_confirm_keywords")]
+    pub confirm_keywords: Vec<String>,
+    /// Resource-id globs that mark a tap as destructive. Empty by default so
+    /// resource ids are not inspected unless a user opts in.
+    #[serde(default)]
+    pub confirm_resource_ids: Vec<String>,
+    /// Preview batches without executing them when true.
+    #[serde(default)]
+    pub dry_run: bool,
 }
 
 impl Default for Config {
@@ -19,8 +30,21 @@ impl Default for Config {
             settle_ms: 400,
             allow_packages: Vec::new(),
             deny_packages: Vec::new(),
+            confirm_keywords: default_confirm_keywords(),
+            confirm_resource_ids: Vec::new(),
+            dry_run: false,
         }
     }
+}
+
+/// Default substrings that flag a tap as destructive in batches.
+pub const DEFAULT_CONFIRM_KEYWORDS: &[&str] = &["pay", "purchase", "delete", "transfer", "send"];
+
+fn default_confirm_keywords() -> Vec<String> {
+    DEFAULT_CONFIRM_KEYWORDS
+        .iter()
+        .map(|keyword| (*keyword).to_string())
+        .collect()
 }
 
 impl Config {
@@ -188,7 +212,24 @@ mod tests {
         assert_eq!(c.settle_ms, 400);
         assert!(c.allow_packages.is_empty());
         assert!(c.deny_packages.is_empty());
+        assert_eq!(
+            c.confirm_keywords,
+            vec!["pay", "purchase", "delete", "transfer", "send"]
+        );
+        assert!(c.confirm_resource_ids.is_empty());
+        assert!(!c.dry_run);
         assert!(c.is_allowed(AppAction::Launch, "com.any.app").unwrap());
+    }
+
+    #[test]
+    fn config_missing_guardrail_fields_use_defaults() {
+        let c: Config = serde_json::from_str(r#"{"settle_ms": 100}"#).unwrap();
+        assert_eq!(c.settle_ms, 100);
+        assert_eq!(
+            c.confirm_keywords,
+            vec!["pay", "purchase", "delete", "transfer", "send"]
+        );
+        assert!(!c.dry_run);
     }
 
     #[test]

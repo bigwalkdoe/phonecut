@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use crate::config::Config;
 use crate::driver::{
-    AppAction, DeviceKey, DriverManager, DynDeviceDriver, LogLevel, SwipeDirection,
+    AppAction, DeviceKey, DriverManager, DynDeviceDriver, LogLevel, RawUiNode, SwipeDirection,
 };
 use crate::pruner::{diff_trees, prune_tree_opts, PrunedTree};
 use crate::state::ref_cache::RefCache;
@@ -22,6 +22,9 @@ const FOCUS_DELAY_MS: u64 = 150;
 const DEFAULT_ACTION_SETTLE_MS: u64 = 350;
 /// Upper bound for a per-action settle delay.
 const MAX_ACTION_SETTLE_MS: u64 = 5_000;
+
+/// Maximum number of steps accepted by `mobile_batch_actions`.
+pub const MAX_BATCH_STEPS: usize = 10;
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
 pub enum ToolContent {
@@ -167,6 +170,7 @@ impl ToolExecutor {
             "mobile_swipe_or_key" => Some(self.handle_swipe_or_key(args).await),
             "mobile_scroll_to" => Some(self.handle_scroll_to(args).await),
             "mobile_wait_for" => Some(self.handle_wait_for(args).await),
+            "mobile_batch_actions" => Some(self.handle_batch_actions(args).await),
             "mobile_stay_awake" => Some(self.handle_stay_awake(args).await),
             "mobile_capture_frames" => Some(self.handle_capture_frames(args).await),
             _ => None,
@@ -521,6 +525,404 @@ impl ToolExecutor {
     async fn handle_wait_for(&self, args: Value) -> Result<ToolResult> {
         wait_for_exec(self, args).await
     }
+
+    async fn handle_batch_actions(&self, args: Value) -> Result<ToolResult> {
+        batch_exec(self, args).await
+    }
+}
+
+fn batch_exec(
+    executor: &ToolExecutor,
+    args: Value,
+) -> impl std::future::Future<Output = anyhow::Result<ToolResult>> + '_ {
+    async move {
+        let args: BatchArgs = parse_args(args)?;
+        if args.steps.is_empty() {
+            bail!("batch requires at least one step");
+        }
+        if args.steps.len() > MAX_BATCH_STEPS {
+            bail!(
+                "batch supports at most {MAX_BATCH_STEPS} steps (got {})",
+                args.steps.len()
+            );
+        }
+        validate_batch_steps(&args.steps)?;
+        let device_id = executor.resolve_device(args.device_id.as_deref()).await?;
+        let dry_run = args.dry_run.unwrap_or(executor.config.dry_run);
+        let batch_settle = ToolExecutor::resolve_action_settle_ms(args.settle_ms);
+        let return_tree = args.return_tree.unwrap_or(true);
+        let return_diff = args.return_diff.unwrap_or(true);
+
+        let keywords: Vec<String> = executor
+            .config
+            .confirm_keywords
+            .iter()
+            .map(|keyword| keyword.to_lowercase())
+            .filter(|keyword| !keyword.is_empty())
+            .collect();
+        let resource_patterns: Vec<globset::Glob> = executor
+            .config
+            .confirm_resource_ids
+            .iter()
+            .map(|pattern| {
+                globset::Glob::new(pattern)
+                    .with_context(|| format!("invalid confirm_resource_ids pattern {pattern:?}"))
+            })
+            .collect::<anyhow::Result<Vec<_>>>()?;
+
+        let (_baseline_foreground, baseline) = executor.capture_tree(&device_id, true).await?;
+
+        if dry_run {
+            let mut report = String::new();
+            let mut blocked_step: Option<usize> = None;
+            for (index, step) in args.steps.iter().enumerate() {
+                let step_no = index + 1;
+                match step {
+                    BatchStep::Tap(step) => match step.ref_id {
+                        Some(ref_id) => match find_node_by_ref(&baseline.root, ref_id) {
+                            Some(node) => {
+                                let reason = if args.confirm {
+                                    None
+                                } else {
+                                    guardrail_reason(node, &keywords, &resource_patterns)
+                                };
+                                match reason {
+                                    Some(reason) => {
+                                        blocked_step.get_or_insert(step_no);
+                                        report.push_str(&format!(
+                                            "{step_no}. tap ref {ref_id} -> {}\n   BLOCKED: {reason}\n",
+                                            format_scroll_node(node, Some(ref_id))
+                                        ));
+                                    }
+                                    None => report.push_str(&format!(
+                                        "{step_no}. tap ref {ref_id} -> {}\n",
+                                        format_scroll_node(node, Some(ref_id))
+                                    )),
+                                }
+                            }
+                            None => {
+                                blocked_step.get_or_insert(step_no);
+                                report.push_str(&format!(
+                                    "{step_no}. tap ref {ref_id} -> ref not present in the current tree (would fail)\n"
+                                ));
+                            }
+                        },
+                        None => report.push_str(&format!(
+                            "{step_no}. tap ({}, {}) -> coordinate tap (guardrail cannot inspect coordinates)\n",
+                            step.x.unwrap_or(0),
+                            step.y.unwrap_or(0)
+                        )),
+                    },
+                    BatchStep::InputText(step) => {
+                        let target = step.ref_id.map(|id| format!("ref {id}")).unwrap_or_else(|| {
+                            format!("({}, {})", step.x.unwrap_or(0), step.y.unwrap_or(0))
+                        });
+                        report.push_str(&format!(
+                            "{step_no}. input_text {target} -> {:?}\n",
+                            step.text
+                        ));
+                    }
+                    BatchStep::SwipeOrKey(step) => {
+                        let action = match (&step.direction, &step.key) {
+                            (Some(direction), None) => format!("swipe {}", direction.as_name()),
+                            (None, Some(key)) => format!("key {}", key.as_name()),
+                            _ => "unknown action".to_string(),
+                        };
+                        report.push_str(&format!("{step_no}. {action}\n"));
+                    }
+                    BatchStep::WaitFor(step) => {
+                        let query = match (&step.text, &step.resource_id) {
+                            (Some(text), _) => format!("text {text:?}"),
+                            (_, Some(resource_id)) => format!("resource_id {resource_id:?}"),
+                            (None, None) => "nothing".to_string(),
+                        };
+                        let state = step.state.unwrap_or(WaitStateArg::Visible);
+                        report.push_str(&format!(
+                            "{step_no}. wait_for {query} ({})\n",
+                            state.as_name()
+                        ));
+                    }
+                }
+            }
+
+            let mut out = format!(
+                "Dry run: {} step(s) planned, nothing executed.\n\n{}",
+                args.steps.len(),
+                report
+            );
+            match blocked_step {
+                Some(step_no) => out.push_str(&format!(
+                    "\nResult: would abort before step {step_no}; no device changes were made.\n"
+                )),
+                None => out.push_str("\nResult: OK; no destructive-action blocks found.\n"),
+            }
+            return Ok(ToolResult::text(out));
+        }
+
+        let started = std::time::Instant::now();
+        let mut summaries: Vec<String> = Vec::new();
+        for (index, step) in args.steps.iter().enumerate() {
+            let step_no = index + 1;
+            if let Some(ref_id) = step_ref_id(step) {
+                let (_foreground, pruned) = executor.capture_tree(&device_id, true).await?;
+                if let BatchStep::Tap(_) = step {
+                    if !args.confirm {
+                        if let Some(node) = find_node_by_ref(&pruned.root, ref_id) {
+                            if let Some(reason) =
+                                guardrail_reason(node, &keywords, &resource_patterns)
+                            {
+                                return Err(batch_abort(
+                                    step_no,
+                                    args.steps.len(),
+                                    format!("destructive tap blocked by {reason}"),
+                                    &pruned,
+                                    &baseline,
+                                    return_tree,
+                                    return_diff,
+                                ));
+                            }
+                        } else {
+                            return Err(batch_abort(
+                                step_no,
+                                args.steps.len(),
+                                format!("ref {ref_id} is not present in the current tree"),
+                                &pruned,
+                                &baseline,
+                                return_tree,
+                                return_diff,
+                            ));
+                        }
+                    }
+                }
+            }
+
+            let tool_args = step_tool_args(step, batch_settle, &device_id);
+            let outcome = match step {
+                BatchStep::Tap(_) => executor.handle_tap(tool_args).await,
+                BatchStep::InputText(_) => executor.handle_input_text(tool_args).await,
+                BatchStep::SwipeOrKey(_) => executor.handle_swipe_or_key(tool_args).await,
+                BatchStep::WaitFor(_) => executor.handle_wait_for(tool_args).await,
+            };
+            match outcome {
+                Ok(result) => {
+                    let summary = first_non_empty_line(&tool_result_text(&result));
+                    summaries.push(format!("{step_no}. {summary}"));
+                }
+                Err(err) => {
+                    let message = format!("{err:#}");
+                    let (_foreground, pruned) = executor.capture_tree(&device_id, true).await?;
+                    return Err(batch_abort(
+                        step_no,
+                        args.steps.len(),
+                        message,
+                        &pruned,
+                        &baseline,
+                        return_tree,
+                        return_diff,
+                    ));
+                }
+            }
+        }
+
+        let (_foreground, final_tree) = executor.capture_tree(&device_id, true).await?;
+        let elapsed = started.elapsed();
+        let mut out = format!(
+            "Batch completed: {}/{} steps in {elapsed:?}.\n\n",
+            args.steps.len(),
+            args.steps.len()
+        );
+        for summary in &summaries {
+            out.push_str(summary);
+            out.push('\n');
+        }
+        if return_tree {
+            out.push_str("\nFinal tree:\n");
+            out.push_str(final_tree.markdown.trim_end());
+            out.push('\n');
+        }
+        if return_diff {
+            out.push_str("\nDiff vs batch start:\n");
+            out.push_str(&render_diff(&baseline, &final_tree));
+        }
+        Ok(ToolResult::text(out))
+    }
+}
+
+fn validate_batch_steps(steps: &[BatchStep]) -> anyhow::Result<()> {
+    for (index, step) in steps.iter().enumerate() {
+        let step_no = index + 1;
+        match step {
+            BatchStep::Tap(step) => {
+                let has_ref = step.ref_id.is_some();
+                let has_coords = step.x.is_some() && step.y.is_some();
+                if !has_ref && !has_coords {
+                    bail!("step {step_no} (tap) requires ref_id or both x and y");
+                }
+            }
+            BatchStep::InputText(_) => {}
+            BatchStep::SwipeOrKey(step) => {
+                if step.direction.is_some() == step.key.is_some() {
+                    bail!("step {step_no} (swipe_or_key) requires exactly one of direction or key");
+                }
+            }
+            BatchStep::WaitFor(step) => {
+                if step.text.is_none() == step.resource_id.is_none() {
+                    bail!("step {step_no} (wait_for) requires exactly one of text or resource_id");
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
+fn step_ref_id(step: &BatchStep) -> Option<u32> {
+    match step {
+        BatchStep::Tap(step) => step.ref_id,
+        BatchStep::InputText(step) => step.ref_id,
+        BatchStep::SwipeOrKey(_) | BatchStep::WaitFor(_) => None,
+    }
+}
+
+fn step_tool_args(step: &BatchStep, batch_settle: u64, device_id: &str) -> Value {
+    let settle = |provided: Option<u64>| provided.unwrap_or(batch_settle);
+    match step {
+        BatchStep::Tap(step) => json!({
+            "device_id": device_id,
+            "ref_id": step.ref_id,
+            "x": step.x,
+            "y": step.y,
+            "long_press": step.long_press,
+            "return_tree": false,
+            "settle_ms": settle(step.settle_ms),
+        }),
+        BatchStep::InputText(step) => json!({
+            "device_id": device_id,
+            "ref_id": step.ref_id,
+            "x": step.x,
+            "y": step.y,
+            "text": step.text,
+            "submit": step.submit,
+            "return_tree": false,
+            "settle_ms": settle(step.settle_ms),
+        }),
+        BatchStep::SwipeOrKey(step) => json!({
+            "device_id": device_id,
+            "direction": step.direction.map(|direction| direction.as_name()),
+            "key": step.key.map(|key| key.as_name()),
+            "return_tree": false,
+            "settle_ms": settle(step.settle_ms),
+        }),
+        BatchStep::WaitFor(step) => json!({
+            "device_id": device_id,
+            "text": step.text,
+            "resource_id": step.resource_id,
+            "state": step.state.map(|state| state.as_name()),
+            "timeout_ms": step.timeout_ms,
+            "poll_interval_ms": step.poll_interval_ms,
+            "return_tree": false,
+        }),
+    }
+}
+
+fn guardrail_reason(
+    node: &RawUiNode,
+    keywords: &[String],
+    resource_patterns: &[globset::Glob],
+) -> Option<String> {
+    for keyword in keywords {
+        let matches = node
+            .text
+            .as_deref()
+            .is_some_and(|value| value.to_lowercase().contains(keyword))
+            || node
+                .content_desc
+                .as_deref()
+                .is_some_and(|value| value.to_lowercase().contains(keyword));
+        if matches {
+            return Some(format!("matches confirm keyword {keyword:?}"));
+        }
+    }
+    if let Some(resource_id) = node.resource_id.as_deref() {
+        for pattern in resource_patterns {
+            if pattern.compile_matcher().is_match(resource_id) {
+                return Some(format!("matches confirm resource id pattern {pattern:?}"));
+            }
+        }
+    }
+    None
+}
+
+fn find_node_by_ref(root: &RawUiNode, target: u32) -> Option<&RawUiNode> {
+    fn walk(node: &RawUiNode, next_ref: &mut u32, target: u32, found: &mut Option<&RawUiNode>) {
+        if node.clickable {
+            if *next_ref == target {
+                *found = Some(node);
+                return;
+            }
+            *next_ref += 1;
+        }
+        for child in &node.children {
+            walk(child, next_ref, target, found);
+            if found.is_some() {
+                return;
+            }
+        }
+    }
+    let mut next_ref = 1u32;
+    let mut found = None;
+    walk(root, &mut next_ref, target, &mut found);
+    found
+}
+
+fn render_diff(previous: &PrunedTree, current: &PrunedTree) -> String {
+    let diff = diff_trees(Some(previous), current);
+    if diff.added + diff.modified + diff.removed == 0 {
+        "No changes.".to_string()
+    } else {
+        diff.markdown
+    }
+}
+
+fn tool_result_text(result: &ToolResult) -> String {
+    result
+        .content
+        .iter()
+        .find_map(|content| match content {
+            ToolContent::Text { text } => Some(text.clone()),
+            _ => None,
+        })
+        .unwrap_or_else(|| "tool returned no text".to_string())
+}
+
+fn first_non_empty_line(text: &str) -> String {
+    text.lines()
+        .find(|line| !line.trim().is_empty())
+        .unwrap_or("")
+        .trim()
+        .to_string()
+}
+
+fn batch_abort(
+    step_no: usize,
+    total: usize,
+    message: impl AsRef<str>,
+    latest: &PrunedTree,
+    baseline: &PrunedTree,
+    return_tree: bool,
+    return_diff: bool,
+) -> anyhow::Error {
+    let message = message.as_ref();
+    let mut out = format!("Batch aborted at step {step_no}/{total}: {message}\n\n");
+    if return_tree {
+        out.push_str("Latest tree:\n");
+        out.push_str(latest.markdown.trim_end());
+        out.push('\n');
+    }
+    if return_diff {
+        out.push_str("\nDiff vs batch start:\n");
+        out.push_str(&render_diff(baseline, latest));
+    }
+    anyhow::anyhow!(out)
 }
 
 fn scroll_query_desc(text: Option<&str>, resource_id: Option<&str>) -> String {
@@ -752,6 +1154,12 @@ fn tool_definitions() -> Vec<ToolDefinition> {
             description:
                 "Wait until a text label or resource id appears (or disappears), bounded by timeout_ms.",
             input_schema: schema_for::<WaitForArgs>(),
+        },
+        ToolDefinition {
+            name: "mobile_batch_actions",
+            description:
+                "Run up to 10 ordered actions, aborting on failure, with optional dry-run and destructive-action guardrails.",
+            input_schema: schema_for::<BatchArgs>(),
         },
         ToolDefinition {
             name: "mobile_stay_awake",
@@ -1048,6 +1456,15 @@ pub enum WaitStateArg {
     Gone,
 }
 
+impl WaitStateArg {
+    fn as_name(self) -> &'static str {
+        match self {
+            WaitStateArg::Visible => "visible",
+            WaitStateArg::Gone => "gone",
+        }
+    }
+}
+
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct WaitForArgs {
     #[serde(default)]
@@ -1078,6 +1495,106 @@ fn resolve_wait_timeout(provided: Option<u64>) -> u64 {
 
 fn resolve_wait_poll(provided: Option<u64>) -> u64 {
     provided.unwrap_or(250).clamp(0, 60_000)
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct BatchArgs {
+    #[serde(default)]
+    pub device_id: Option<String>,
+    /// Ordered actions (1..=10).
+    pub steps: Vec<BatchStep>,
+    /// Default settle delay for non-wait steps (default 350, clamped 0..=5000).
+    #[serde(default)]
+    pub settle_ms: Option<u64>,
+    /// Preview without executing; falls back to `dry_run` in config when omitted.
+    #[serde(default)]
+    pub dry_run: Option<bool>,
+    /// Execute even when a step would be blocked by a destructive-action rule.
+    #[serde(default)]
+    pub confirm: bool,
+    /// Include the final pruned tree (default true).
+    #[serde(default)]
+    pub return_tree: Option<bool>,
+    /// Include a diff against the pre-batch tree (default true).
+    #[serde(default)]
+    pub return_diff: Option<bool>,
+}
+
+/// One ordered batch action. The `action` tag selects the variant and the
+/// variant carries that action's full argument set.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(tag = "action", rename_all = "snake_case")]
+pub enum BatchStep {
+    Tap(TapStep),
+    InputText(InputStep),
+    SwipeOrKey(SwipeStep),
+    WaitFor(WaitStep),
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct TapStep {
+    #[serde(default)]
+    #[schemars(default)]
+    pub ref_id: Option<u32>,
+    #[serde(default)]
+    #[schemars(default)]
+    pub x: Option<i32>,
+    #[serde(default)]
+    #[schemars(default)]
+    pub y: Option<i32>,
+    #[serde(default)]
+    #[schemars(default)]
+    pub long_press: bool,
+    /// Per-step settle delay; overrides the batch default.
+    #[serde(default)]
+    pub settle_ms: Option<u64>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct InputStep {
+    #[serde(default)]
+    #[schemars(default)]
+    pub ref_id: Option<u32>,
+    #[serde(default)]
+    #[schemars(default)]
+    pub x: Option<i32>,
+    #[serde(default)]
+    #[schemars(default)]
+    pub y: Option<i32>,
+    pub text: String,
+    #[serde(default)]
+    #[schemars(default)]
+    pub submit: bool,
+    /// Per-step settle delay; overrides the batch default.
+    #[serde(default)]
+    pub settle_ms: Option<u64>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct SwipeStep {
+    #[serde(default)]
+    #[schemars(default)]
+    pub direction: Option<SwipeDirectionArg>,
+    #[serde(default)]
+    #[schemars(default)]
+    pub key: Option<DeviceKeyArg>,
+    /// Per-step settle delay; overrides the batch default.
+    #[serde(default)]
+    pub settle_ms: Option<u64>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct WaitStep {
+    #[serde(default)]
+    pub text: Option<String>,
+    #[serde(default)]
+    pub resource_id: Option<String>,
+    #[serde(default)]
+    pub state: Option<WaitStateArg>,
+    #[serde(default)]
+    pub timeout_ms: Option<u64>,
+    #[serde(default)]
+    pub poll_interval_ms: Option<u64>,
 }
 
 #[cfg(test)]
@@ -1549,10 +2066,16 @@ mod tests {
                 "mobile_swipe_or_key",
                 "mobile_scroll_to",
                 "mobile_wait_for",
+                "mobile_batch_actions",
                 "mobile_stay_awake",
                 "mobile_capture_frames",
             ]
         );
+        let batch = tools
+            .iter()
+            .find(|t| t["name"] == "mobile_batch_actions")
+            .unwrap();
+        assert!(batch["inputSchema"]["properties"]["steps"].is_object());
         for t in tools {
             let desc = t["description"].as_str().unwrap();
             assert!(!desc.is_empty(), "description must be non-empty");
@@ -2418,6 +2941,377 @@ mod tests {
         assert_eq!(ToolExecutor::resolve_action_settle_ms(Some(1000)), 1000);
     }
 
+    fn batch_driver(tree: crate::driver::RawUiNode) -> Arc<MockDriver> {
+        Arc::new(MockDriver {
+            tree: Some(tree),
+            ..Default::default()
+        })
+    }
+
+    #[tokio::test]
+    async fn batch_executes_steps_and_returns_final_tree_and_diff() {
+        let android = batch_driver(sample_tree_with("Save", None));
+        let ios = Arc::new(MockDriver::default());
+        let (tools, android, _) = tools_with(android, ios);
+
+        let result = tools
+            .call(
+                "mobile_batch_actions",
+                json!({
+                    "device_id": "emulator-5554",
+                    "settle_ms": 0,
+                    "steps": [
+                        {"action": "tap", "ref_id": 1},
+                        {"action": "input_text", "ref_id": 1, "text": "hello"},
+                        {
+                            "action": "wait_for",
+                            "text": "Save",
+                            "timeout_ms": 1000,
+                            "poll_interval_ms": 0
+                        }
+                    ]
+                }),
+            )
+            .await
+            .unwrap();
+
+        assert!(!result.is_error, "{}", result.content[0].text());
+        let text = result.content[0].text();
+        assert!(text.contains("Batch completed: 3/3"), "{text}");
+        assert!(text.contains("Final tree:"), "{text}");
+        assert!(text.contains("Diff vs batch start:\nNo changes."), "{text}");
+        let calls = android.calls();
+        assert!(
+            calls
+                .iter()
+                .any(|call| call == "tap:emulator-5554:200:250:false"),
+            "{calls:?}"
+        );
+        assert!(
+            calls
+                .iter()
+                .any(|call| call == "input_text:emulator-5554:hello:false"),
+            "{calls:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn batch_blocks_destructive_tap_and_aborts_with_latest_tree() {
+        let android = batch_driver(sample_tree_with("Delete account", None));
+        let ios = Arc::new(MockDriver::default());
+        let (tools, android, _) = tools_with(android, ios);
+
+        let result = tools
+            .call(
+                "mobile_batch_actions",
+                json!({
+                    "device_id": "emulator-5554",
+                    "settle_ms": 0,
+                    "steps": [
+                        {"action": "tap", "ref_id": 1},
+                        {"action": "tap", "x": 1, "y": 2}
+                    ]
+                }),
+            )
+            .await
+            .unwrap();
+
+        assert!(result.is_error);
+        let text = result.content[0].text();
+        assert!(text.contains("Batch aborted at step 1/2"), "{text}");
+        assert!(
+            text.contains("matches confirm keyword \"delete\""),
+            "{text}"
+        );
+        assert!(text.contains("Delete account"), "{text}");
+        assert!(text.contains("Latest tree:"), "{text}");
+        assert!(text.contains("Diff vs batch start:"), "{text}");
+        assert!(
+            !android.calls().iter().any(|call| call.starts_with("tap:")),
+            "{:?}",
+            android.calls()
+        );
+    }
+
+    #[tokio::test]
+    async fn batch_confirm_allows_destructive_tap() {
+        let android = batch_driver(sample_tree_with("Delete account", None));
+        let ios = Arc::new(MockDriver::default());
+        let (tools, android, _) = tools_with(android, ios);
+
+        let result = tools
+            .call(
+                "mobile_batch_actions",
+                json!({
+                    "device_id": "emulator-5554",
+                    "settle_ms": 0,
+                    "confirm": true,
+                    "steps": [{"action": "tap", "ref_id": 1}]
+                }),
+            )
+            .await
+            .unwrap();
+
+        assert!(!result.is_error, "{}", result.content[0].text());
+        assert!(result.content[0].text().contains("Batch completed: 1/1"));
+        assert!(
+            android
+                .calls()
+                .iter()
+                .any(|call| call == "tap:emulator-5554:200:250:false"),
+            "{:?}",
+            android.calls()
+        );
+    }
+
+    #[tokio::test]
+    async fn batch_dry_run_blocks_without_execution() {
+        let android = batch_driver(sample_tree_with("Delete account", None));
+        let ios = Arc::new(MockDriver::default());
+        let (tools, android, _) = tools_with(android, ios);
+
+        let result = tools
+            .call(
+                "mobile_batch_actions",
+                json!({
+                    "device_id": "emulator-5554",
+                    "settle_ms": 0,
+                    "dry_run": true,
+                    "steps": [{"action": "tap", "ref_id": 1}]
+                }),
+            )
+            .await
+            .unwrap();
+
+        assert!(!result.is_error, "{}", result.content[0].text());
+        let text = result.content[0].text();
+        assert!(text.contains("Dry run: 1 step(s) planned"), "{text}");
+        assert!(text.contains("BLOCKED"), "{text}");
+        assert!(text.contains("would abort before step 1"), "{text}");
+        assert!(
+            !android.calls().iter().any(|call| call.starts_with("tap:")),
+            "{:?}",
+            android.calls()
+        );
+    }
+
+    #[tokio::test]
+    async fn batch_dry_run_reports_plan() {
+        let android = batch_driver(sample_tree_with("Save", None));
+        let ios = Arc::new(MockDriver::default());
+        let (tools, android, _) = tools_with(android, ios);
+
+        let result = tools
+            .call(
+                "mobile_batch_actions",
+                json!({
+                    "device_id": "emulator-5554",
+                    "settle_ms": 0,
+                    "dry_run": true,
+                    "steps": [
+                        {"action": "tap", "ref_id": 1},
+                        {
+                            "action": "wait_for",
+                            "text": "Save",
+                            "timeout_ms": 1000,
+                            "poll_interval_ms": 0
+                        }
+                    ]
+                }),
+            )
+            .await
+            .unwrap();
+
+        assert!(!result.is_error, "{}", result.content[0].text());
+        let text = result.content[0].text();
+        assert!(text.contains("Dry run: 2 step(s) planned"), "{text}");
+        assert!(text.contains("tap ref 1"), "{text}");
+        assert!(text.contains("wait_for text \"Save\""), "{text}");
+        assert!(text.contains("Result: OK"), "{text}");
+        assert!(
+            !android.calls().iter().any(|call| call.starts_with("tap:")),
+            "{:?}",
+            android.calls()
+        );
+    }
+
+    #[tokio::test]
+    async fn batch_rejects_invalid_step_shapes() {
+        let android = batch_driver(sample_tree_with("Save", None));
+        let ios = Arc::new(MockDriver::default());
+        let (tools, _, _) = tools_with(android, ios);
+
+        let cases: Vec<(Value, &str)> = vec![
+            (
+                json!({"steps": [{"action": "tap"}]}),
+                "requires ref_id or both x and y",
+            ),
+            (
+                json!({"steps": [{"action": "swipe_or_key"}]}),
+                "requires exactly one of direction or key",
+            ),
+            (
+                json!({"steps": [{"action": "wait_for", "text": "Save", "resource_id": "x"}]}),
+                "requires exactly one of text or resource_id",
+            ),
+        ];
+        for (args, expected) in cases {
+            let result = tools
+                .call("mobile_batch_actions", args.clone())
+                .await
+                .unwrap();
+            assert!(result.is_error, "{args}");
+            assert!(
+                result.content[0].text().contains(expected),
+                "{args} -> {}",
+                result.content[0].text()
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn batch_enforces_step_limits() {
+        let android = batch_driver(sample_tree_with("Save", None));
+        let ios = Arc::new(MockDriver::default());
+        let (tools, _, _) = tools_with(android, ios);
+
+        let empty = tools
+            .call(
+                "mobile_batch_actions",
+                json!({"device_id": "emulator-5554", "steps": []}),
+            )
+            .await
+            .unwrap();
+        assert!(empty.is_error);
+        assert!(empty.content[0].text().contains("at least one step"));
+
+        let steps: Vec<Value> = (0..11)
+            .map(|_| json!({"action": "tap", "ref_id": 1}))
+            .collect();
+        let too_many = tools
+            .call(
+                "mobile_batch_actions",
+                json!({"device_id": "emulator-5554", "steps": steps}),
+            )
+            .await
+            .unwrap();
+        assert!(too_many.is_error);
+        assert!(too_many.content[0].text().contains("at most 10"));
+    }
+
+    #[tokio::test]
+    async fn batch_aborts_with_latest_tree_when_ref_is_missing() {
+        let android = batch_driver(sample_tree_with("Save", None));
+        let ios = Arc::new(MockDriver::default());
+        let (tools, android, _) = tools_with(android, ios);
+
+        let result = tools
+            .call(
+                "mobile_batch_actions",
+                json!({
+                    "device_id": "emulator-5554",
+                    "settle_ms": 0,
+                    "steps": [
+                        {"action": "tap", "ref_id": 1},
+                        {"action": "tap", "ref_id": 999}
+                    ]
+                }),
+            )
+            .await
+            .unwrap();
+
+        assert!(result.is_error);
+        let text = result.content[0].text();
+        assert!(text.contains("Batch aborted at step 2/2"), "{text}");
+        assert!(text.contains("ref 999 is not present"), "{text}");
+        assert!(text.contains("Latest tree:"), "{text}");
+        assert!(text.contains("Diff vs batch start:"), "{text}");
+        assert_eq!(
+            android
+                .calls()
+                .iter()
+                .filter(|call| call.starts_with("tap:"))
+                .count(),
+            1,
+            "{:?}",
+            android.calls()
+        );
+    }
+
+    #[tokio::test]
+    async fn batch_honours_configured_dry_run() {
+        let android = batch_driver(sample_tree_with("Save", None));
+        let ios = Arc::new(MockDriver::default());
+        let config = Config {
+            dry_run: true,
+            ..Config::default()
+        };
+        let tools = ToolExecutor::with_drivers(
+            config,
+            android.clone() as Arc<dyn DynDeviceDriver>,
+            ios.clone() as Arc<dyn DynDeviceDriver>,
+        );
+
+        let result = tools
+            .call(
+                "mobile_batch_actions",
+                json!({
+                    "device_id": "emulator-5554",
+                    "steps": [{"action": "tap", "ref_id": 1}]
+                }),
+            )
+            .await
+            .unwrap();
+
+        assert!(!result.is_error, "{}", result.content[0].text());
+        assert!(result.content[0].text().contains("Dry run"));
+        assert!(
+            !android.calls().iter().any(|call| call.starts_with("tap:")),
+            "{:?}",
+            android.calls()
+        );
+    }
+
+    #[tokio::test]
+    async fn batch_blocks_configured_resource_id_pattern() {
+        let android = batch_driver(sample_tree_with("Okay", Some("com.example:id/erase")));
+        let config = Config {
+            confirm_resource_ids: vec!["com.example:id/erase".to_string()],
+            ..Config::default()
+        };
+        let tools = ToolExecutor::with_drivers(
+            config,
+            android.clone() as Arc<dyn DynDeviceDriver>,
+            Arc::new(MockDriver::default()) as Arc<dyn DynDeviceDriver>,
+        );
+
+        let result = tools
+            .call(
+                "mobile_batch_actions",
+                json!({
+                    "device_id": "emulator-5554",
+                    "settle_ms": 0,
+                    "steps": [{"action": "tap", "ref_id": 1}]
+                }),
+            )
+            .await
+            .unwrap();
+
+        assert!(result.is_error);
+        assert!(
+            result.content[0]
+                .text()
+                .contains("matches confirm resource id pattern"),
+            "{}",
+            result.content[0].text()
+        );
+        assert!(
+            !android.calls().iter().any(|call| call.starts_with("tap:")),
+            "{:?}",
+            android.calls()
+        );
+    }
+
     #[tokio::test]
     async fn screenshot_returns_base64_image_and_rejects_zero_max_dimension() {
         let android = Arc::new(MockDriver {
@@ -2564,6 +3458,9 @@ mod tests {
             settle_ms: 0,
             allow_packages: vec!["com.example.*".to_string()],
             deny_packages: vec!["com.evil.*".to_string()],
+            confirm_keywords: Vec::new(),
+            confirm_resource_ids: Vec::new(),
+            dry_run: false,
         };
         let tools = ToolExecutor::with_drivers(config, android.clone(), ios);
 

@@ -5,7 +5,7 @@ use anyhow::{anyhow, bail, Context, Result};
 use base64::Engine as _;
 use serde_json::{json, Value};
 use std::fs;
-use std::io::{self, Write};
+use std::io::{self, Read, Write};
 use std::path::PathBuf;
 use tracing_subscriber::EnvFilter;
 
@@ -222,6 +222,86 @@ pub async fn cmd_wait_for(device: Option<&str>, request: WaitForRequest, json: b
             "timeout_ms": request.timeout_ms.clamp(0, 30_000),
             "poll_interval_ms": request.poll_interval_ms.clamp(0, 60_000),
             "return_tree": !request.no_tree,
+        }),
+    )
+    .await?;
+    emit_result(&result, json)
+}
+
+pub struct BatchRequest {
+    pub steps_json: Option<String>,
+    pub step: Vec<String>,
+    pub settle_ms: Option<u64>,
+    pub dry_run: bool,
+    pub confirm: bool,
+    pub no_dry_run: bool,
+    pub no_tree: bool,
+    pub no_diff: bool,
+}
+
+fn load_batch_steps(request: &BatchRequest, json: bool) -> Result<Vec<Value>> {
+    let mut steps = Vec::new();
+    if let Some(source) = &request.steps_json {
+        let raw = if source == "-" {
+            let mut buffer = String::new();
+            io::stdin()
+                .read_to_string(&mut buffer)
+                .context("failed to read steps from stdin")?;
+            buffer
+        } else {
+            fs::read_to_string(source)
+                .with_context(|| format!("failed to read steps from {source}"))?
+        };
+        let value: Value = serde_json::from_str(&raw)
+            .with_context(|| format!("invalid steps JSON in {source}"))?;
+        match value {
+            Value::Array(items) => steps.extend(items),
+            Value::Object(mut object) => match object.remove("steps") {
+                Some(Value::Array(items)) => steps.extend(items),
+                _ => {
+                    fail_json(json, "steps JSON must contain a steps array")?;
+                    unreachable!("fail_json always returns Err")
+                }
+            },
+            _ => {
+                fail_json(
+                    json,
+                    "steps JSON must be an array or an object with a steps array",
+                )?;
+                unreachable!("fail_json always returns Err")
+            }
+        }
+    }
+    for (index, inline) in request.step.iter().enumerate() {
+        let step: Value = serde_json::from_str(inline)
+            .with_context(|| format!("invalid --step #{index} JSON"))?;
+        steps.push(step);
+    }
+    Ok(steps)
+}
+
+pub async fn cmd_batch(device: Option<&str>, request: BatchRequest, json: bool) -> Result<()> {
+    let tools = ToolExecutor::new(Config::from_env()?);
+    let device = resolved_device(&tools, device, json).await?;
+    let steps = load_batch_steps(&request, json)?;
+    let dry_run = if request.no_dry_run {
+        Some(false)
+    } else if request.dry_run {
+        Some(true)
+    } else {
+        None
+    };
+    let result = call_tool(
+        &tools,
+        "mobile_batch_actions",
+        json!({
+            "device_id": device,
+            "steps": steps,
+            "settle_ms": request.settle_ms,
+            "dry_run": dry_run,
+            "confirm": request.confirm,
+            "return_tree": !request.no_tree,
+            "return_diff": !request.no_diff,
         }),
     )
     .await?;
