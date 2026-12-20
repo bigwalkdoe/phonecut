@@ -398,6 +398,14 @@ impl ResolutionError {
     }
 }
 
+impl std::fmt::Display for ResolutionError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.text())
+    }
+}
+
+impl std::error::Error for ResolutionError {}
+
 pub(crate) fn is_ready(device: &DeviceInfo) -> bool {
     !(device.platform == Platform::Android
         && matches!(
@@ -448,7 +456,7 @@ pub fn resolve_devices(
     }
     let onboarding = discovery_onboarding(&devices);
     let (ready, _not_ready): (Vec<&DeviceInfo>, Vec<&DeviceInfo>) =
-        devices.iter().partition(|d| is_ready(*d));
+        devices.iter().partition(|d| is_ready(d));
     let network: Vec<&DeviceInfo> = ready
         .iter()
         .copied()

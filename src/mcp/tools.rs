@@ -163,6 +163,14 @@ impl ToolExecutor {
         json!({ "tools": tool_definitions() })
     }
 
+    /// Resolve a device, returning structured onboarding on failure.
+    pub async fn resolve_device(
+        &self,
+        device_id: Option<&str>,
+    ) -> Result<String, crate::driver::ResolutionError> {
+        self.manager.resolve_detail(device_id).await
+    }
+
     pub async fn call(&self, name: &str, args: Value) -> Option<ToolResult> {
         self.stats.record_tool(name);
         let result = match name {
@@ -190,10 +198,6 @@ impl ToolExecutor {
 
     fn driver_for(&self, device_id: &str) -> &dyn DynDeviceDriver {
         self.manager.driver_for(device_id)
-    }
-
-    async fn resolve_device(&self, device_id: Option<&str>) -> Result<String> {
-        self.manager.resolve(device_id).await
     }
 
     async fn settle(&self) {
