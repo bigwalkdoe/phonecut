@@ -22,6 +22,7 @@ use super::OnOff;
 use super::RefsCmd;
 use super::Shell;
 use super::SwipeDir;
+use super::WaitForState;
 
 pub fn init_tracing() {
     let _ = tracing_subscriber::fmt()
@@ -189,6 +190,38 @@ pub async fn cmd_scroll_to(
             "direction": direction.as_arg(),
             "max_swipes": max_swipes.clamp(0, 15),
             "settle_ms": settle_ms,
+        }),
+    )
+    .await?;
+    emit_result(&result, json)
+}
+
+pub struct WaitForRequest {
+    pub text: Option<String>,
+    pub resource_id: Option<String>,
+    pub state: WaitForState,
+    pub timeout_ms: u64,
+    pub poll_interval_ms: u64,
+    pub no_tree: bool,
+}
+
+pub async fn cmd_wait_for(device: Option<&str>, request: WaitForRequest, json: bool) -> Result<()> {
+    if request.text.is_none() == request.resource_id.is_none() {
+        return fail_json(json, "provide exactly one of --text or --resource-id");
+    }
+    let tools = ToolExecutor::new(Config::from_env()?);
+    let device = resolved_device(&tools, device, json).await?;
+    let result = call_tool(
+        &tools,
+        "mobile_wait_for",
+        json!({
+            "device_id": device,
+            "text": request.text,
+            "resource_id": request.resource_id,
+            "state": request.state.as_arg(),
+            "timeout_ms": request.timeout_ms.clamp(0, 30_000),
+            "poll_interval_ms": request.poll_interval_ms.clamp(0, 60_000),
+            "return_tree": !request.no_tree,
         }),
     )
     .await?;

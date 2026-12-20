@@ -205,7 +205,7 @@ An explicit `device_id` is passed through to the backend selected by ID shape (3
 
 ---
 
-## 5. Exact MCP Tools Specification (11 Tools)
+## 5. Exact MCP Tools Specification (12 Tools)
 Both the MCP server (`tools/call`) and CLI subcommands delegate to a unified `ToolExecutor` struct. Any state-mutating action (`tap`, `input_text`, `swipe_or_key`, `app_control`) sleeps `config.settle_ms` (default `200ms`) after execution before returning; `mobile_tap`, `mobile_input_text`, and `mobile_swipe_or_key` also accept a per-action `settle_ms` (default `350ms`, clamped `0..=5000`) that overrides that delay. `device_id` is optional on every tool and auto-resolved via `DriverManager`.
 
 ### Tool 1: `mobile_list_devices`
@@ -321,6 +321,18 @@ Both the MCP server (`tools/call`) and CLI subcommands delegate to a unified `To
   * `max_swipes`: `u32` (optional, default `5`, clamped `0..=15`)
   * `settle_ms`: `u64?` (optional, default `350`, clamped `0..=5000`) — wait after each swipe.
 * **Behavior:** Requires exactly one of `text` or `resource_id`. Captures and prunes the tree, searches for the target, and when absent swipes in `direction` (duration from `config.swipe_ms`), waits `settle_ms`, and repeats. On a hit, returns a `Found ... after N swipe(s).` line with the matched node's class/text/resource-id/bounds/ref (when clickable) followed by the full pruned tree. On exhausting `max_swipes`, returns a `NotFound: ... after N swipe(s) in <direction> (max_swipes=M).` line with the final tree. CLI: `phonecut scroll-to --text "Save" [--resource-id ...] [--direction down] [--max-swipes 5] [--settle-ms 350]`.
+
+### Tool 12: `mobile_wait_for`
+* **Description:** `Wait until a text label or resource id appears (or disappears), bounded by timeout_ms.`
+* **Parameters:**
+  * `device_id`: `string?` (auto-resolved when omitted)
+  * `text`: `string?` — case-insensitive substring against `text` and `content_desc`.
+  * `resource_id`: `string?` — exact match against `resource_id`. Requires exactly one of `text` or `resource_id`.
+  * `state`: `"visible" | "gone"` (optional, default `"visible"`)
+  * `timeout_ms`: `u32` (optional, default `5000`, clamped `0..=30000`)
+  * `poll_interval_ms`: `u64` (optional, default `250`, clamped `0..=60000`)
+  * `return_tree`: `bool` (optional, default `true`)
+* **Behavior:** Polls the pruned UI tree (including non-interactive nodes) at the poll interval, refreshing refs each time. On success returns `Found/Gone <query> after <elapsed>ms.` followed by the pruned tree when `return_tree` is true. On timeout returns a tool error containing `Timeout: ...`, the foreground package/activity, elapsed time, and the final pruned tree. CLI: `phonecut wait-for --text "Save" [--state gone] [--timeout-ms 5000] [--poll-interval-ms 250] [--no-tree]`.
 
 ---
 

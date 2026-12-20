@@ -247,6 +247,7 @@ async fn serve_stdio_end_to_end_with_fake_adb_and_simctl() {
         "mobile_stay_awake",
         "mobile_swipe_or_key",
         "mobile_tap",
+        "mobile_wait_for",
     ];
     expected.sort();
     assert_eq!(names, expected, "tool names mismatch");
@@ -325,18 +326,21 @@ async fn serve_stdio_end_to_end_with_fake_adb_and_simctl() {
 fn cli_tree_then_tap_with_tree_flags() {
     let (_dir, bin_dir, config_path) = make_fixture();
     let cache_path = _dir.path().join("refs.json");
-    let run = |args: &[&str]| {
+    let run_output = |args: &[&str]| {
         let envs = [
             ("PHONECUT_CONFIG", config_path.display().to_string()),
             ("PHONECUT_CACHE_PATH", cache_path.display().to_string()),
             ("HOME", _dir.path().display().to_string()),
             ("PATH", prepend_path(&bin_dir)),
         ];
-        let output = std::process::Command::new(env!("CARGO_BIN_EXE_phonecut"))
+        std::process::Command::new(env!("CARGO_BIN_EXE_phonecut"))
             .args(args)
             .envs(envs)
             .output()
-            .expect("run phonecut");
+            .expect("run phonecut")
+    };
+    let run = |args: &[&str]| {
+        let output = run_output(args);
         assert!(
             output.status.success(),
             "stderr: {}",
@@ -370,6 +374,40 @@ fn cli_tree_then_tap_with_tree_flags() {
         !plain.contains("android.widget.Button"),
         "without --tree the action should not append a tree: {plain}"
     );
+
+    let waited = run(&[
+        "wait-for",
+        "--device",
+        "emulator-5554",
+        "--text",
+        "Save",
+        "--timeout-ms",
+        "0",
+        "--poll-interval-ms",
+        "0",
+    ]);
+    assert!(waited.contains("Found"), "{waited}");
+    assert!(waited.contains("Save"), "{waited}");
+
+    let missing = run_output(&[
+        "wait-for",
+        "--device",
+        "emulator-5554",
+        "--text",
+        "Missing",
+        "--timeout-ms",
+        "0",
+        "--poll-interval-ms",
+        "0",
+    ]);
+    assert!(!missing.status.success(), "expected timeout failure");
+    let missing = format!(
+        "{}{}",
+        String::from_utf8_lossy(&missing.stdout),
+        String::from_utf8_lossy(&missing.stderr)
+    );
+    assert!(missing.contains("Timeout"), "{missing}");
+    assert!(missing.contains("Foreground:"), "{missing}");
 
     let found = run(&[
         "scroll-to",

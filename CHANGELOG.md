@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.7.0] - 2026-12-20
+
+### Added
+
+- `mobile_wait_for` MCP tool and `phonecut wait-for` CLI command: poll the pruned
+  UI tree until a case-insensitive text substring or exact resource id becomes
+  visible or disappears, with a bounded timeout and poll interval. Returns the
+  elapsed time and a fresh tree/refs on success; on timeout returns an error
+  with the foreground package/activity and the final tree. `return_tree`
+  defaults to true.
+
 ## [0.6.0] - 2026-12-20
 
 ### Added

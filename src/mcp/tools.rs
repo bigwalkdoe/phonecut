@@ -166,6 +166,7 @@ impl ToolExecutor {
             "mobile_input_text" => Some(self.handle_input_text(args).await),
             "mobile_swipe_or_key" => Some(self.handle_swipe_or_key(args).await),
             "mobile_scroll_to" => Some(self.handle_scroll_to(args).await),
+            "mobile_wait_for" => Some(self.handle_wait_for(args).await),
             "mobile_stay_awake" => Some(self.handle_stay_awake(args).await),
             "mobile_capture_frames" => Some(self.handle_capture_frames(args).await),
             _ => None,
@@ -516,6 +517,10 @@ impl ToolExecutor {
             }
         }
     }
+
+    async fn handle_wait_for(&self, args: Value) -> Result<ToolResult> {
+        wait_for_exec(self, args).await
+    }
 }
 
 fn scroll_query_desc(text: Option<&str>, resource_id: Option<&str>) -> String {
@@ -524,6 +529,99 @@ fn scroll_query_desc(text: Option<&str>, resource_id: Option<&str>) -> String {
         (_, Some(value)) => format!("resource_id {value:?}"),
         (None, None) => "nothing".to_string(),
     }
+}
+
+async fn wait_for_exec(executor: &ToolExecutor, args: Value) -> Result<ToolResult> {
+    let args: WaitForArgs = parse_args(args)?;
+    let device_id = executor.resolve_device(args.device_id.as_deref()).await?;
+    let text = args.text.as_deref();
+    let resource_id = args.resource_id.as_deref();
+    if text.is_none() == resource_id.is_none() {
+        bail!("provide exactly one of text or resource_id");
+    }
+    let state = args.state.unwrap_or(WaitStateArg::Visible);
+    let timeout_ms = resolve_wait_timeout(args.timeout_ms);
+    let poll_interval_ms = resolve_wait_poll(args.poll_interval_ms);
+    let return_tree = args.return_tree.unwrap_or(true);
+    let started = std::time::Instant::now();
+    loop {
+        let (foreground, pruned) = executor.capture_tree(&device_id, true).await?;
+        let found = find_wait_target(&pruned, text, resource_id);
+        let satisfied = match state {
+            WaitStateArg::Visible => found.is_some(),
+            WaitStateArg::Gone => found.is_none(),
+        };
+        if satisfied {
+            let elapsed_ms = started.elapsed().as_millis() as u64;
+            let verb = if state == WaitStateArg::Visible {
+                "Found"
+            } else {
+                "Gone"
+            };
+            let mut out = format!(
+                "{verb} {} after {elapsed_ms}ms.\n",
+                scroll_query_desc(text, resource_id)
+            );
+            if return_tree {
+                out.push('\n');
+                out.push_str(pruned.markdown.trim_end());
+            }
+            return Ok(ToolResult::text(out));
+        }
+        let elapsed_ms = started.elapsed().as_millis() as u64;
+        if elapsed_ms >= timeout_ms {
+            let mut out = format!(
+                    "Timeout: waiting for {} {} after {elapsed_ms}ms (timeout_ms={timeout_ms}).\nForeground: {}\n\n",
+                    if state == WaitStateArg::Visible {
+                        "for"
+                    } else {
+                        "for disappearance of"
+                    },
+                    scroll_query_desc(text, resource_id),
+                    foreground.trim(),
+                );
+            out.push_str(pruned.markdown.trim_end());
+            return Ok(ToolResult::error(out));
+        }
+        let remaining = timeout_ms - elapsed_ms;
+        let sleep_ms = poll_interval_ms.min(remaining);
+        if sleep_ms > 0 {
+            tokio::time::sleep(Duration::from_millis(sleep_ms)).await;
+        }
+    }
+}
+
+fn find_wait_target(
+    tree: &PrunedTree,
+    text: Option<&str>,
+    resource_id: Option<&str>,
+) -> Option<crate::driver::RawUiNode> {
+    let text = text.map(|value| value.trim().to_lowercase());
+    let resource_id = resource_id.map(|value| value.trim());
+    fn walk(
+        node: &crate::driver::RawUiNode,
+        text: Option<&str>,
+        resource_id: Option<&str>,
+    ) -> Option<crate::driver::RawUiNode> {
+        let resource_matches =
+            resource_id.is_some_and(|wanted| node.resource_id.as_deref() == Some(wanted));
+        let text_matches = text.is_some_and(|wanted| {
+            node.text
+                .as_deref()
+                .is_some_and(|value| value.to_lowercase().contains(wanted))
+                || node
+                    .content_desc
+                    .as_deref()
+                    .is_some_and(|value| value.to_lowercase().contains(wanted))
+        });
+        if resource_matches || text_matches {
+            return Some(node.clone());
+        }
+        node.children
+            .iter()
+            .find_map(|child| walk(child, text, resource_id))
+    }
+    walk(&tree.root, text.as_deref(), resource_id)
 }
 
 fn find_scroll_target(
@@ -648,6 +746,12 @@ fn tool_definitions() -> Vec<ToolDefinition> {
             description:
                 "Scroll until a text label or resource id appears, bounded by max_swipes.",
             input_schema: schema_for::<ScrollToArgs>(),
+        },
+        ToolDefinition {
+            name: "mobile_wait_for",
+            description:
+                "Wait until a text label or resource id appears (or disappears), bounded by timeout_ms.",
+            input_schema: schema_for::<WaitForArgs>(),
         },
         ToolDefinition {
             name: "mobile_stay_awake",
@@ -935,6 +1039,45 @@ pub struct ScrollToArgs {
     /// Settle delay after each swipe in milliseconds (default 350, clamped 0..=5000).
     #[serde(default)]
     pub settle_ms: Option<u64>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum WaitStateArg {
+    Visible,
+    Gone,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct WaitForArgs {
+    #[serde(default)]
+    pub device_id: Option<String>,
+    /// Text to wait for (case-insensitive substring).
+    #[serde(default)]
+    pub text: Option<String>,
+    /// Resource id to wait for (exact match).
+    #[serde(default)]
+    pub resource_id: Option<String>,
+    /// Wait until the target is visible (default) or gone.
+    #[serde(default)]
+    pub state: Option<WaitStateArg>,
+    /// Maximum wait in milliseconds (default 5000, clamped 0..=30000).
+    #[serde(default)]
+    pub timeout_ms: Option<u64>,
+    /// Poll interval in milliseconds (default 250, clamped 0..=60000).
+    #[serde(default)]
+    pub poll_interval_ms: Option<u64>,
+    /// When true, include the final pruned tree (default true).
+    #[serde(default)]
+    pub return_tree: Option<bool>,
+}
+
+fn resolve_wait_timeout(provided: Option<u64>) -> u64 {
+    provided.unwrap_or(5_000).clamp(0, 30_000)
+}
+
+fn resolve_wait_poll(provided: Option<u64>) -> u64 {
+    provided.unwrap_or(250).clamp(0, 60_000)
 }
 
 #[cfg(test)]
@@ -1405,6 +1548,7 @@ mod tests {
                 "mobile_input_text",
                 "mobile_swipe_or_key",
                 "mobile_scroll_to",
+                "mobile_wait_for",
                 "mobile_stay_awake",
                 "mobile_capture_frames",
             ]
@@ -2094,6 +2238,176 @@ mod tests {
             15,
             "{calls:?}"
         );
+    }
+
+    #[tokio::test]
+    async fn wait_for_returns_when_target_appears() {
+        let android = Arc::new(MockDriver {
+            foreground: "com.example.app/.MainActivity".to_string(),
+            tree_sequence: Mutex::new(vec![
+                sample_tree_with("Loading", None),
+                sample_tree_with("Save", None),
+            ]),
+            ..Default::default()
+        });
+        let ios = Arc::new(MockDriver::default());
+        let (tools, _, _) = tools_with(android, ios);
+
+        let result = tools
+            .call(
+                "mobile_wait_for",
+                json!({
+                    "device_id": "emulator-5554",
+                    "text": "Save",
+                    "poll_interval_ms": 0,
+                    "timeout_ms": 2000,
+                    "return_tree": true
+                }),
+            )
+            .await
+            .unwrap();
+        assert!(!result.is_error, "{}", result.content[0].text());
+        let text = result.content[0].text();
+        assert!(text.contains("Found text \"Save\" after"), "{text}");
+        assert!(text.contains("android.widget.Button"), "{text}");
+    }
+
+    #[tokio::test]
+    async fn wait_for_gone_returns_when_target_disappears() {
+        let android = Arc::new(MockDriver {
+            foreground: "com.example.app/.MainActivity".to_string(),
+            tree_sequence: Mutex::new(vec![
+                sample_tree_with("Save", None),
+                sample_tree_with("Loading", None),
+            ]),
+            ..Default::default()
+        });
+        let ios = Arc::new(MockDriver::default());
+        let (tools, _, _) = tools_with(android, ios);
+
+        let result = tools
+            .call(
+                "mobile_wait_for",
+                json!({
+                    "device_id": "emulator-5554",
+                    "text": "Save",
+                    "state": "gone",
+                    "poll_interval_ms": 0,
+                    "timeout_ms": 2000
+                }),
+            )
+            .await
+            .unwrap();
+        assert!(!result.is_error, "{}", result.content[0].text());
+        assert!(
+            result.content[0]
+                .text()
+                .contains("Gone text \"Save\" after"),
+            "{}",
+            result.content[0].text()
+        );
+    }
+
+    #[tokio::test]
+    async fn wait_for_times_out_with_foreground_and_final_tree() {
+        let android = Arc::new(MockDriver {
+            foreground: "com.example.app/.WaitActivity".to_string(),
+            tree: Some(sample_tree_with("Cancel", None)),
+            ..Default::default()
+        });
+        let ios = Arc::new(MockDriver::default());
+        let (tools, _, _) = tools_with(android, ios);
+
+        let result = tools
+            .call(
+                "mobile_wait_for",
+                json!({
+                    "device_id": "emulator-5554",
+                    "text": "Missing",
+                    "timeout_ms": 0,
+                    "poll_interval_ms": 0,
+                    "return_tree": true
+                }),
+            )
+            .await
+            .unwrap();
+        assert!(result.is_error);
+        let text = result.content[0].text();
+        assert!(text.contains("Timeout"), "{text}");
+        assert!(
+            text.contains("Foreground: com.example.app/.WaitActivity"),
+            "{text}"
+        );
+        assert!(text.contains("Cancel"), "{text}");
+    }
+
+    #[tokio::test]
+    async fn wait_for_matches_resource_id() {
+        let android = Arc::new(MockDriver {
+            tree: Some(sample_tree_with("Save", Some("com.example:save"))),
+            ..Default::default()
+        });
+        let ios = Arc::new(MockDriver::default());
+        let (tools, _, _) = tools_with(android, ios);
+
+        let result = tools
+            .call(
+                "mobile_wait_for",
+                json!({
+                    "device_id": "emulator-5554",
+                    "resource_id": "com.example:save",
+                    "timeout_ms": 0
+                }),
+            )
+            .await
+            .unwrap();
+        assert!(!result.is_error, "{}", result.content[0].text());
+        let text = result.content[0].text();
+        assert!(text.contains("Found resource_id"), "{text}");
+    }
+
+    #[tokio::test]
+    async fn wait_for_without_return_tree_omits_final_tree() {
+        let android = Arc::new(MockDriver {
+            tree_sequence: Mutex::new(vec![
+                sample_tree_with("Loading", None),
+                sample_tree_with("Save", None),
+            ]),
+            ..Default::default()
+        });
+        let ios = Arc::new(MockDriver::default());
+        let (tools, _, _) = tools_with(android, ios);
+
+        let result = tools
+            .call(
+                "mobile_wait_for",
+                json!({
+                    "device_id": "emulator-5554",
+                    "text": "Save",
+                    "poll_interval_ms": 0,
+                    "timeout_ms": 2000,
+                    "return_tree": false
+                }),
+            )
+            .await
+            .unwrap();
+        assert!(!result.is_error, "{}", result.content[0].text());
+        let text = result.content[0].text();
+        assert!(text.contains("Found text \"Save\" after"), "{text}");
+        assert!(
+            !text.contains("android.widget.Button"),
+            "without return_tree the output should not include the tree: {text}"
+        );
+    }
+
+    #[test]
+    fn wait_for_timeouts_and_polls_clamp() {
+        assert_eq!(resolve_wait_timeout(None), 5_000);
+        assert_eq!(resolve_wait_timeout(Some(0)), 0);
+        assert_eq!(resolve_wait_timeout(Some(30_001)), 30_000);
+        assert_eq!(resolve_wait_poll(None), 250);
+        assert_eq!(resolve_wait_poll(Some(0)), 0);
+        assert_eq!(resolve_wait_poll(Some(60_001)), 60_000);
     }
 
     #[test]

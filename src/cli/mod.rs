@@ -69,6 +69,27 @@ enum Commands {
         #[arg(long)]
         settle_ms: Option<u64>,
     },
+    #[command(name = "wait-for")]
+    WaitFor {
+        /// Text to wait for (case-insensitive substring).
+        #[arg(long)]
+        text: Option<String>,
+        /// Resource id to wait for (exact match).
+        #[arg(long)]
+        resource_id: Option<String>,
+        /// Wait until visible (default) or gone.
+        #[arg(long, value_enum, default_value = "visible")]
+        state: WaitForState,
+        /// Maximum wait in milliseconds (default 5000, max 30000).
+        #[arg(long, default_value_t = 5000)]
+        timeout_ms: u64,
+        /// Poll interval in milliseconds (default 250).
+        #[arg(long, default_value_t = 250)]
+        poll_interval_ms: u64,
+        /// Do not append the final tree.
+        #[arg(long)]
+        no_tree: bool,
+    },
     Config {
         #[command(subcommand)]
         command: ConfigCmd,
@@ -192,6 +213,21 @@ impl SwipeDir {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, clap::ValueEnum)]
+pub enum WaitForState {
+    Visible,
+    Gone,
+}
+
+impl WaitForState {
+    pub fn as_arg(self) -> &'static str {
+        match self {
+            Self::Visible => "visible",
+            Self::Gone => "gone",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, clap::ValueEnum)]
 pub enum KeyName {
     Back,
     Home,
@@ -263,6 +299,28 @@ pub async fn run() -> Result<()> {
             )
             .await
         }
+        Commands::WaitFor {
+            text,
+            resource_id,
+            state,
+            timeout_ms,
+            poll_interval_ms,
+            no_tree,
+        } => {
+            commands::cmd_wait_for(
+                device.as_deref(),
+                commands::WaitForRequest {
+                    text,
+                    resource_id,
+                    state,
+                    timeout_ms,
+                    poll_interval_ms,
+                    no_tree,
+                },
+                json,
+            )
+            .await
+        }
         Commands::Config { command } => commands::cmd_config(command).await,
         Commands::Refs { command } => commands::cmd_refs(command, json).await,
         Commands::Shell { device } => commands::cmd_shell(device).await,
@@ -321,7 +379,10 @@ pub async fn run() -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{AppActionCmd, Cli, Commands, ConfigCmd, KeyName, OnOff, RefsCmd, Shell, SwipeDir};
+    use super::{
+        AppActionCmd, Cli, Commands, ConfigCmd, KeyName, OnOff, RefsCmd, Shell, SwipeDir,
+        WaitForState,
+    };
     use clap::Parser;
     use std::path::PathBuf;
 
@@ -635,6 +696,53 @@ mod tests {
                 direction: SwipeDir::Down,
                 max_swipes: 5,
                 settle_ms: None
+            }
+        );
+    }
+
+    #[test]
+    fn cli_parses_wait_for() {
+        assert_eq!(
+            Cli::try_parse_from([
+                "phonecut",
+                "wait-for",
+                "--text",
+                "Save",
+                "--timeout-ms",
+                "1000",
+                "--poll-interval-ms",
+                "50"
+            ])
+            .unwrap()
+            .command,
+            Commands::WaitFor {
+                text: Some("Save".to_string()),
+                resource_id: None,
+                state: WaitForState::Visible,
+                timeout_ms: 1000,
+                poll_interval_ms: 50,
+                no_tree: false
+            }
+        );
+        assert_eq!(
+            Cli::try_parse_from([
+                "phonecut",
+                "wait-for",
+                "--resource-id",
+                "com.example:save",
+                "--state",
+                "gone",
+                "--no-tree"
+            ])
+            .unwrap()
+            .command,
+            Commands::WaitFor {
+                text: None,
+                resource_id: Some("com.example:save".to_string()),
+                state: WaitForState::Gone,
+                timeout_ms: 5000,
+                poll_interval_ms: 250,
+                no_tree: true
             }
         );
     }
