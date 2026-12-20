@@ -9,7 +9,8 @@ use std::time::{Duration, Instant};
 
 use crate::config::{Config, SettleProfile};
 use crate::driver::{
-    AppAction, DeviceKey, DriverManager, DynDeviceDriver, LogLevel, RawUiNode, SwipeDirection,
+    discovery_onboarding, is_ready, AppAction, DeviceInfo, DeviceKey, DriverManager,
+    DynDeviceDriver, LogLevel, RawUiNode, SwipeDirection,
 };
 use crate::pruner::{diff_trees, prune_tree_opts, PrunedTree};
 use crate::state::{ref_cache::RefCache, stats::StatsStore, tree_snapshot::TreeSnapshotStore};
@@ -178,6 +179,7 @@ impl ToolExecutor {
             "mobile_batch_actions" => Some(self.handle_batch_actions(args).await),
             "mobile_stay_awake" => Some(self.handle_stay_awake(args).await),
             "mobile_capture_frames" => Some(self.handle_capture_frames(args).await),
+            "mobile_onboarding" => Some(self.handle_onboarding(args).await),
             _ => None,
         };
         result.map(|r| match r {
@@ -334,6 +336,18 @@ impl ToolExecutor {
                 bail!("device discovery failed: adb: {ae:#}; simctl: {ie:#}")
             }
         }
+    }
+
+    async fn handle_onboarding(&self, _args: Value) -> Result<ToolResult> {
+        let devices = self.manager.discover_devices().await;
+        let onboarding = discovery_onboarding(&devices);
+        let not_ready: Vec<&DeviceInfo> = devices.iter().filter(|d| !is_ready(d)).collect();
+        let payload = json!({
+            "ready": onboarding.is_none(),
+            "not_ready": not_ready,
+            "onboarding": onboarding,
+        });
+        Ok(ToolResult::text(serde_json::to_string_pretty(&payload)?))
     }
 
     async fn capture_tree(
@@ -1256,6 +1270,11 @@ fn tool_definitions() -> Vec<ToolDefinition> {
                 "Capture a short burst of screenshots as a frame sequence (poor man's video for display-only content).",
             input_schema: schema_for::<CaptureFramesArgs>(),
         },
+        ToolDefinition {
+            name: "mobile_onboarding",
+            description: "Report whether a device is ready and, when not, onboarding steps for wireless or USB debugging.",
+            input_schema: schema_for::<OnboardingArgs>(),
+        },
     ]
 }
 
@@ -1300,6 +1319,9 @@ impl From<LogLevelArg> for LogLevel {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct ListDevicesArgs {}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct OnboardingArgs {}
 
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct GetUiTreeArgs {
@@ -2079,6 +2101,42 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn onboarding_reports_no_ready_device_with_steps() {
+        let (tools, _, _) = tools_with_devices(vec![], vec![]);
+        let result = tools
+            .call("mobile_onboarding", json!({}))
+            .await
+            .expect("result");
+        assert!(!result.is_error);
+        let parsed: serde_json::Value = serde_json::from_str(result.content[0].text()).unwrap();
+        assert_eq!(parsed["ready"], false);
+        assert_eq!(parsed["not_ready"].as_array().unwrap().len(), 0);
+        let steps = parsed["onboarding"]["steps"].as_array().unwrap();
+        assert!(steps
+            .iter()
+            .any(|s| s.as_str().unwrap().contains("Wireless debugging")));
+        assert!(steps
+            .iter()
+            .any(|s| s.as_str().unwrap().contains("USB debugging")));
+    }
+
+    #[tokio::test]
+    async fn onboarding_is_null_when_a_ready_device_exists() {
+        let (tools, _, _) = tools_with_devices(
+            vec![device(Platform::Android, "192.168.18.15:5555")],
+            vec![],
+        );
+        let result = tools
+            .call("mobile_onboarding", json!({}))
+            .await
+            .expect("result");
+        assert!(!result.is_error);
+        let parsed: serde_json::Value = serde_json::from_str(result.content[0].text()).unwrap();
+        assert_eq!(parsed["ready"], true);
+        assert!(parsed["onboarding"].is_null());
+    }
+
+    #[tokio::test]
     async fn omitted_device_id_errors_when_android_device_is_unauthorized() {
         let mut unauthorized = device(Platform::Android, "5H75BEQCNRTKLV5L");
         unauthorized.state = "unauthorized".to_string();
@@ -2261,6 +2319,7 @@ mod tests {
                 "mobile_batch_actions",
                 "mobile_stay_awake",
                 "mobile_capture_frames",
+                "mobile_onboarding",
             ]
         );
         let batch = tools

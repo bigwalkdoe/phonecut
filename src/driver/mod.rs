@@ -398,7 +398,7 @@ impl ResolutionError {
     }
 }
 
-fn is_ready(device: &DeviceInfo) -> bool {
+pub(crate) fn is_ready(device: &DeviceInfo) -> bool {
     !(device.platform == Platform::Android
         && matches!(
             device.state.to_ascii_lowercase().as_str(),
