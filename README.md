@@ -13,17 +13,80 @@
   <a href="https://github.com/bigwalkdoe/phonecut/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/bigwalkdoe/phonecut/ci.yml?branch=main&style=flat-square&label=ci"></a>
 </p>
 
----
+[Efficiency](#4-stage-pruning--label-hoisting) · [Capabilities](#built-for-live-agentic-workflows) · [Agent Setup](#30-second-agent-setup) · [1.0 Stability](#v100-semantic-versioning-contract)
 
-## Contents
+## Drive Android & iOS with AI Agents at **72.5% Fewer Bytes**
 
-- [What it is](#-what-it-is)
-- [Feature map](#-feature-map)
-- [Quick start](#-quick-start)
-- [Architecture](#-architecture)
-- [License](#-license)
+A single-binary Rust CLI and Model Context Protocol (MCP) control plane. Replace slow, token-heavy screenshot loops with pruned accessibility trees, deterministic `[ref_id]` actions, and sub-second round-trips.
 
-## ▸ What it is
+- [View on GitHub](https://github.com/bigwalkdoe/phonecut)
+- [Read SPEC.md](https://github.com/bigwalkdoe/phonecut/blob/main/SPEC.md)
+
+### Metrics
+
+| Metric | Detail |
+| --- | --- |
+| **72.5%** | Mean byte reduction enforced by CI fixture suite |
+| **13 Tools** | Unified MCP stdio & scriptable JSON CLI surface |
+| **1 Binary** | Zero Node/Python runtime overhead; fast startup |
+| **SemVer 1.0** | Locked MCP schemas, CLI envelopes & ref ordering |
+
+## 4-Stage Pruning + Label Hoisting
+
+Raw Android `uiautomator` and iOS `idb` dumps bury interactive controls inside nested layout wrappers. Phonecut flattens containers and hoists labels directly onto clickable `[ref_id]` targets.
+
+### Raw uiautomator XML (50.0 KB · ~12.5k tokens)
+
+```xml
+<node index="0" class="android.widget.FrameLayout" bounds="[0,0][1080,2400]">
+  <node index="0" class="android.widget.LinearLayout" clickable="false">
+    <node index="1" class="android.view.ViewGroup" clickable="true"
+          resource-id="com.app:id/composer_cta" bounds="[890,2050][1036,2196]">
+      <node index="0" class="android.widget.ImageView" content-desc="New post"/>
+    </node>
+  </node>
+</node>
+<!-- +147 nested wrapper nodes omitted -->
+```
+
+### phonecut tree (4-Stage Pruned) (12.2 KB · ~3.0k tokens (-76%))
+
+```text
+[1] Button "Search" res="search_tab"
+[2] Button "Notifications" res="notifications_tab"
+[3] Button "New post" res="composer_cta"
+[4] Input "What is happening?" res="draft_text"
+[5] Button "Post" res="submit_post"
+
+# Next action requires zero coordinates:
+$ phonecut tap 3 --tree
+```
+
+### Measured token efficiency
+
+Real dumps from an Android 15 device (CPH2591), token counts approximated at 4 bytes/token:
+
+| Screen | Raw `uiautomator` XML | `phonecut tree` | Reduction |
+|---|---|---|---|
+| Calculator | 25.8 KB · 72 nodes · ~6.4k tokens | 5.9 KB · 50 nodes · ~1.5k tokens | 77% |
+| X timeline | 50.0 KB · 152 nodes · ~12.5k tokens | 12.2 KB · 111 nodes · ~3.0k tokens | 76% |
+
+The win is not only bytes: structural wrappers are flattened, labels are hoisted into
+their clickable parents, and every interactive element gets a stable `[ref_id]` that
+`phonecut tap` / `phonecut type` can target without coordinates.
+
+The GA fixture corpus (`tests/fixtures`, 10 Android/iOS dumps) is measured in CI by
+`cargo test --test token_budget`: 151,564 raw bytes → 41,613 pruned bytes, a **72.5%
+mean byte reduction**, with per-fixture ceilings and deterministic refs. Token counts
+use the documented 4-bytes/token heuristic.
+
+## Built for Live Agentic Workflows
+
+Every primitive is designed to minimize LLM turns, prevent runaway loops, and protect sensitive apps.
+
+- **Fewer LLM Round-Trips** — Attach `return_tree` to taps, swipes, and text input; stream only changed nodes with `diff_only`; or run up to 10 ordered steps in one call via `mobile_batch_actions`.
+- **Bounded Navigation & Waits** — Replace multi-turn polling with `mobile_scroll_to` and `mobile_wait_for`, backed by platform-adaptive settle profiles and consecutive tree-hash UI-idle detection.
+- **Guardrails & Vision Fallbacks** — Block banking/wallet apps via package deny-lists, intercept risky taps (pay, delete, send) with `--dry-run` previews, and inspect canvas UIs with Set-of-Mark overlays or frame bursts.
 
 `phonecut` is a single binary **Model Context Protocol (MCP) server and CLI** written in Rust that lets AI agents (OpenCode, Cursor, Claude Code) inspect, drive, and debug **Android devices/emulators** and **iOS Simulators**.
 
@@ -45,9 +108,9 @@ The MCP server exposes 13 tools:
 | `mobile_wait_for` | Waits until a text substring or `resource_id` appears/disappears, bounded by `timeout_ms` (default 5000, max 30000). |
 | `mobile_batch_actions` | Runs up to 10 ordered actions with per-step settle, destructive-tap guardrails, dry-run, and a consolidated final tree/diff. |
 | `mobile_capture_frames` | Captures short screencap bursts as image sequences (`phonecut frames`, `mobile_capture_frames`). |
-| `mobile_stay_awake` | Keeps the device screen awake while powered (`phonecut app stay-awake on|off`, `mobile_stay_awake`). |
+| `mobile_stay_awake` | Keeps the device screen awake while powered (`phonecut app stay-awake on\|off`, `mobile_stay_awake`). |
 
-## ✦ Feature map
+### Feature map
 
 | Area | What it covers |
 |---|---|
@@ -55,7 +118,7 @@ The MCP server exposes 13 tools:
 | **Dual Mode** | Runs as an MCP `stdio` server (`phonecut serve`) or via direct CLI commands (`phonecut tree`, `phonecut tap`, etc.). |
 | **Set of Mark Screenshots** | Captures downscaled PNGs overlaid with `[ref_id]` bounding boxes. |
 | **Guardrails** | Blocks agents from interacting with settings, wallets, or banking apps (`PHONECUT_DENY_PACKAGES`). |
-| **Stay Awake** | Keeps the screen on while the device is powered (`phonecut app stay-awake on|off`, `mobile_stay_awake`) so long agent runs don't hit the lock screen. |
+| **Stay Awake** | Keeps the screen on while the device is powered (`phonecut app stay-awake on\|off`, `mobile_stay_awake`) so long agent runs don't hit the lock screen. |
 | **Frame Capture** | Short screencap bursts as image sequences (`phonecut frames`, `mobile_capture_frames`) for video/images the UI tree can't express; assemble with ffmpeg. |
 | **Shell** | rustyline based shell with persistent history and command name tab completion; MSRV CI job; gitleaks secret scanning. |
 | **Tree Diff & Action Follow-ups** | `phonecut tree --diff` / `mobile_get_ui_tree` with `diff_only` return only nodes changed since the last per-device snapshot (full-tree fallback on missing snapshots or >70% changes); `tap`/`type`/`swipe`/`key` accept `--tree` / `return_tree` to append a fresh tree after the action and `--settle-ms` to tune the wait (default 350, clamped 0..=5000). |
@@ -64,36 +127,9 @@ The MCP server exposes 13 tools:
 | **Telemetry** | `phonecut stats` reports raw vs pruned bytes, estimated tokens saved, per-tool invocation counts, and average settle latency from `$XDG_STATE_HOME/phonecut/stats.json` (`--json` supported). |
 | **Doctor** | `phonecut doctor [--json]` verifies adb/simctl/idb, parsed adb version, per-device authorization state, config source, package allow/deny/confirm-keyword ranges, and deny/allow glob validity. |
 
-## 📊 Measured token efficiency
+## 30-Second Agent Setup
 
-Real dumps from an Android 15 device (CPH2591), token counts approximated at 4 bytes/token:
-
-| Screen | Raw `uiautomator` XML | `phonecut tree` | Reduction |
-|---|---|---|---|
-| Calculator | 25.8 KB · 72 nodes · ~6.4k tokens | 5.9 KB · 50 nodes · ~1.5k tokens | 77% |
-| X timeline | 50.0 KB · 152 nodes · ~12.5k tokens | 12.2 KB · 111 nodes · ~3.0k tokens | 76% |
-
-The win is not only bytes: structural wrappers are flattened, labels are hoisted into
-their clickable parents, and every interactive element gets a stable `[ref_id]` that
-`phonecut tap` / `phonecut type` can target without coordinates.
-
-The GA fixture corpus (`tests/fixtures`, 10 Android/iOS dumps) is measured in CI by
-`cargo test --test token_budget`: 151,564 raw bytes → 41,613 pruned bytes, a **72.5%
-mean byte reduction**, with per-fixture ceilings and deterministic refs. Token counts
-use the documented 4-bytes/token heuristic.
-
-## 🔒 Stability (1.0.0)
-
-As of 1.0.0 the following are stable under [Semantic Versioning](https://semver.org/):
-
-* MCP tool names, input schemas, and JSON-RPC envelopes — additive changes only in
-  1.x; breaking changes require 2.0.
-* CLI success/error envelopes (`{"ok":true,"output":...}` / `{"ok":false,"error":...}`).
-* Config keys and defaults — new keys are additive with safe defaults.
-* Pruned-tree markdown format and `[ref_id]` assignment order.
-
-
-## ⚡ Quick start
+Run `phonecut doctor` to verify ADB/IDB connectivity, then `phonecut install` or paste the MCP block below.
 
 ### Prerequisites
 * **Android:** `adb` installed and on your `PATH`, with USB or Wireless Debugging enabled or an emulator running.
@@ -166,7 +202,58 @@ All action commands accept `--json` (global, before or after the subcommand) for
 
 The interactive shell provides tab completion for command names and persists history to `$XDG_STATE_HOME/phonecut/history` (falling back to `~/.local/state/phonecut/history`, or session only history when neither is available).
 
-## 🏗 Architecture
+### Agent configuration
+
+**opencode.json**
+
+```json
+{
+  "$schema": "https://opencode.ai",
+  "mcp": {
+    "phonecut": {
+      "type": "local",
+      "command": ["phonecut", "serve"]
+    }
+  }
+}
+```
+
+**Claude Code (.mcp.json)**
+
+```json
+{
+  "mcpServers": {
+    "phonecut": {
+      "command": "phonecut",
+      "args": ["serve"]
+    }
+  }
+}
+```
+
+**Cursor (.cursor/mcp.json)**
+
+```json
+{
+  "mcpServers": {
+    "phonecut": {
+      "command": "phonecut",
+      "args": ["serve"]
+    }
+  }
+}
+```
+
+## v1.0.0 Semantic Versioning Contract
+
+As of 1.0.0 the following are stable under [Semantic Versioning](https://semver.org/):
+
+* MCP Surface: All 13 tool names, input schemas, and JSON-RPC envelopes remain backward-compatible across `1.x`.
+* CLI Scripting Envelope: Standard `{"ok":true,"output":...}` and `{"ok":false,"error":...}` contracts across global `--json` commands.
+* Deterministic Output & CI Budget Gate: Pruned Markdown format, `[ref_id]` ordering, and `cargo test --test token_budget` regression ceilings are enforced on every commit.
+* Config keys and defaults — new keys are additive with safe defaults.
+
+## Architecture
 
 ```text
 phonecut/
