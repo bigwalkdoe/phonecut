@@ -18,7 +18,7 @@ Top-level layout:
 - `Cargo.toml`
 - `LICENSE`
 - `README.md`
-- `SKILL.md`
+- `.opencode/skills/phonecut/SKILL.md`
 - `SPEC.md`
 - `assets/`
 - `docs/`
