@@ -5,6 +5,108 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.0] - 2026-12-20
+
+Stable GA release. All MCP tools, CLI commands, config fields, and JSON
+envelopes are now covered by Semantic Versioning guarantees.
+
+### Added
+
+- Platform settle profiles: `ios_simulator` 150ms, `android_usb` /
+  `android_emulator` 300ms, `android_wireless` 450ms. Explicit per-call
+  `settle_ms` always wins; `settle_profile` in config can pin a profile or
+  `config` to use `settle_ms` verbatim.
+- `idle_detection` (default true) polls pruned-tree hashes every 100ms after
+  the settle floor until two consecutive hashes match, capped by
+  `max_settle_ms` (default 3000). Disable with `idle_detection: false`.
+- Token-budget fixture corpus (`tests/fixtures`) and the `token_budget`
+  integration test: mean byte reduction ≥70%, per-fixture byte ceilings, and
+  deterministic refs/markdown across repeated prunes. Wired as a required CI
+  check on stable and MSRV.
+
+### Changed
+
+- Settle delays are now profile-based by default rather than a flat 350ms;
+  the published corpus mean reduction is 72.5% (measured, not estimated).
+
+### SemVer guarantees (as of 1.0.0)
+
+- MCP tool names, input schemas, and JSON-RPC envelopes are stable: additions
+  are backwards-compatible within 1.x; breaking changes require a 2.0.
+- CLI success/error envelopes (`{"ok":true,"output":...}` /
+  `{"ok":false,"error":...}`) are stable.
+- Config keys and defaults are stable; new keys are additive with defaults.
+- Pruned-tree markdown format and `[ref_id]` assignment are stable.
+
+## [0.9.0] - 2026-12-20
+
+### Added
+
+- `phonecut stats` CLI command and telemetry: raw vs pruned bytes, estimated
+  tokens saved (4 chars/token), per-tool invocation counts, and average settle
+  latency persisted to `$XDG_STATE_HOME/phonecut/stats.json` with `--json` and
+  human summaries.
+- `phonecut doctor --json` enhancements: parsed `adb` version, per-device
+  authorization state (`device`/`offline`/`unauthorized`), `idb` reachability,
+  config source/path, settle/allow/deny/confirm-keyword ranges, and deny/allow
+  glob validity. Human output keeps the previous `tool: ok|failed` lines.
+
+### Changed
+
+- Internal `dump_ui_tree` contract now returns the raw dump byte count alongside
+  the foreground and pruned tree, enabling telemetry and token-budget
+  accounting. Public MCP/JSON output is unchanged.
+
+## [0.8.0] - 2026-12-20
+
+### Added
+
+- `mobile_batch_actions` MCP tool and `phonecut batch` CLI command: run up to 10
+  ordered `tap` / `input_text` / `swipe_or_key` / `wait_for` steps with per-step
+  `settle_ms`, abort on the first failure with step index, error, latest tree,
+  and a diff against the pre-batch tree, and a single consolidated final tree.
+  Refs are refreshed before ref-based steps. Steps can be supplied as a JSON
+  file (`--steps-json`, `-` for stdin) and/or repeatable `--step` flags.
+- Destructive-action guardrails: `confirm_keywords` (default `pay`, `purchase`,
+  `delete`, `transfer`, `send`) and optional `confirm_resource_ids` globs in
+  config block matching taps in batches. Batches accept `dry_run: Option<bool>`
+  (falling back to config `dry_run`) to preview planned/blocked steps without
+  touching the device, and `confirm` to bypass a block deliberately. Blocked
+  steps report the target ref, class, text, content-desc, resource id, bounds,
+  and the matched rule.
+
+## [0.7.0] - 2026-12-20
+
+### Added
+
+- `mobile_wait_for` MCP tool and `phonecut wait-for` CLI command: poll the pruned
+  UI tree until a case-insensitive text substring or exact resource id becomes
+  visible or disappears, with a bounded timeout and poll interval. Returns the
+  elapsed time and a fresh tree/refs on success; on timeout returns an error
+  with the foreground package/activity and the final tree. `return_tree`
+  defaults to true.
+
+## [0.6.0] - 2026-12-20
+
+### Added
+
+- Semantic diff mode for UI trees: `phonecut tree --diff` and
+  `mobile_get_ui_tree` with `diff_only` compare against a per-device snapshot
+  and return only added/removed/modified nodes (matched by role, resource id,
+  text, and content description), falling back to the full tree when there is
+  no snapshot or more than 70% of nodes changed. Snapshots persist to
+  `snapshots.json` beside the ref cache (override with `PHONECUT_SNAPSHOT_PATH`).
+- `mobile_scroll_to` / `phonecut scroll-to`: swipe until a `text` or
+  `resource_id` appears, bounded by `max_swipes` (default 5, max 15), with a
+  structured not-found result that includes the final tree.
+- `return_tree` and `settle_ms` on `mobile_tap`, `mobile_input_text`, and
+  `mobile_swipe_or_key`: after the action, optionally capture and append a
+  fresh tree (refreshing refs) and wait a per-action delay (default 350ms,
+  clamped 0..=5000). A tree-capture failure is reported as a warning and does
+  not fail the action.
+- CLI parity: `--tree` and `--settle-ms <MS>` for `tap`/`type`/`swipe`/`key`,
+  and `--diff` for `tree`.
+
 ## [0.5.0] - 2026-12-19
 
 ### Added

@@ -13,6 +13,29 @@ pub struct Config {
     pub focus_ms: u64,
     pub allow_packages: Vec<String>,
     pub deny_packages: Vec<String>,
+    /// Substrings (case-insensitive) that mark a tap as destructive and
+    /// require explicit confirmation in batches.
+    #[serde(default = "default_confirm_keywords")]
+    pub confirm_keywords: Vec<String>,
+    /// Resource-id globs that mark a tap as destructive. Empty by default so
+    /// resource ids are not inspected unless a user opts in.
+    #[serde(default)]
+    pub confirm_resource_ids: Vec<String>,
+    /// Preview batches without executing them when true.
+    #[serde(default)]
+    pub dry_run: bool,
+    /// Named settle profile override: `ios_simulator`, `android_usb`,
+    /// `android_emulator`, `android_wireless`. When unset the profile is
+    /// detected from the device id string.
+    #[serde(default)]
+    pub settle_profile: Option<String>,
+    /// After the profile floor, poll pruned-tree hashes every 100ms until two
+    /// consecutive hashes match, capped by `max_settle_ms`. Default on in 1.0.
+    #[serde(default = "default_true")]
+    pub idle_detection: bool,
+    /// Ceiling for the idle-detection polling window in milliseconds.
+    #[serde(default = "default_max_settle_ms")]
+    pub max_settle_ms: u64,
 }
 
 impl Default for Config {
@@ -23,6 +46,91 @@ impl Default for Config {
             focus_ms: 100,
             allow_packages: Vec::new(),
             deny_packages: Vec::new(),
+            confirm_keywords: default_confirm_keywords(),
+            confirm_resource_ids: Vec::new(),
+            dry_run: false,
+            settle_profile: None,
+            idle_detection: true,
+            max_settle_ms: 3_000,
+        }
+    }
+}
+
+/// Default substrings that flag a tap as destructive in batches.
+pub const DEFAULT_CONFIRM_KEYWORDS: &[&str] = &["pay", "purchase", "delete", "transfer", "send"];
+
+fn default_confirm_keywords() -> Vec<String> {
+    DEFAULT_CONFIRM_KEYWORDS
+        .iter()
+        .map(|keyword| (*keyword).to_string())
+        .collect()
+}
+
+fn default_true() -> bool {
+    true
+}
+
+fn default_max_settle_ms() -> u64 {
+    3_000
+}
+
+/// Platform settle profiles (milliseconds). Explicit per-call `settle_ms`
+/// always wins over the detected profile and over `config.settle_ms`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SettleProfile {
+    #[default]
+    AndroidUsb,
+    AndroidEmulator,
+    AndroidWireless,
+    IosSimulator,
+}
+
+impl SettleProfile {
+    pub fn default_ms(self) -> u64 {
+        match self {
+            SettleProfile::IosSimulator => 150,
+            SettleProfile::AndroidUsb => 300,
+            SettleProfile::AndroidEmulator => 300,
+            SettleProfile::AndroidWireless => 450,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            SettleProfile::IosSimulator => "ios_simulator",
+            SettleProfile::AndroidUsb => "android_usb",
+            SettleProfile::AndroidEmulator => "android_emulator",
+            SettleProfile::AndroidWireless => "android_wireless",
+        }
+    }
+
+    /// Detect a profile from a device id string. iOS cannot be told apart
+    /// from the id alone, so callers that know the platform should prefer
+    /// [`SettleProfile::for_platform`].
+    pub fn detect(device_id: &str) -> Self {
+        let id = device_id.trim();
+        if id.starts_with("emulator-") || id.contains("emulator") {
+            return SettleProfile::AndroidEmulator;
+        }
+        // Wireless adb connections appear as `host:port`.
+        if id.split(':').count() == 2 {
+            let parts: Vec<&str> = id.split(':').collect();
+            let host_is_ip = parts[0].bytes().all(|b| b.is_ascii_digit() || b == b'.');
+            if (host_is_ip || parts[0] == "localhost")
+                && !parts[1].is_empty()
+                && parts[1].bytes().all(|b| b.is_ascii_digit())
+            {
+                return SettleProfile::AndroidWireless;
+            }
+        }
+        SettleProfile::AndroidUsb
+    }
+
+    /// Detect a profile knowing both platform and device id.
+    pub fn for_platform(platform: &crate::driver::Platform, device_id: &str) -> Self {
+        match platform {
+            crate::driver::Platform::Ios => SettleProfile::IosSimulator,
+            crate::driver::Platform::Android => SettleProfile::detect(device_id),
         }
     }
 }
@@ -161,7 +269,25 @@ fn apply_env_overrides(
     if let Some(value) = lookup("PHONECUT_DENY_PACKAGES") {
         config.deny_packages = parse_package_list(Some(&value));
     }
+    if let Some(value) = lookup("PHONECUT_SETTLE_PROFILE") {
+        config.settle_profile = Some(value.trim().to_string());
+    }
+    if let Some(value) = lookup("PHONECUT_IDLE_DETECTION") {
+        config.idle_detection = parse_bool(Some(&value)).unwrap_or(true);
+    }
+    if let Some(value) = lookup("PHONECUT_MAX_SETTLE_MS") {
+        config.max_settle_ms = parse_settle_ms(Some(&value))?;
+    }
     Ok(())
+}
+
+fn parse_bool(value: Option<&str>) -> anyhow::Result<bool> {
+    match value.map(|raw| raw.trim()) {
+        Some("1") | Some("true") | Some("yes") | Some("on") => Ok(true),
+        Some("0") | Some("false") | Some("no") | Some("off") => Ok(false),
+        Some(other) => bail!("invalid boolean value {other:?}"),
+        None => Ok(false),
+    }
 }
 
 fn parse_package_list(value: Option<&str>) -> Vec<String> {
@@ -181,10 +307,12 @@ fn parse_ms(name: &str, raw: &str) -> anyhow::Result<u64> {
         .with_context(|| format!("invalid {name} value {raw:?}"))
 }
 
-#[cfg(test)]
 fn parse_settle_ms(value: Option<&str>) -> anyhow::Result<u64> {
     match value {
-        Some(raw) => parse_ms("PHONECUT_SETTLE_MS", raw),
+        Some(raw) => raw
+            .trim()
+            .parse::<u64>()
+            .with_context(|| format!("invalid PHONECUT_SETTLE_MS value {raw:?}")),
         None => Ok(200),
     }
 }
@@ -193,7 +321,7 @@ fn parse_settle_ms(value: Option<&str>) -> anyhow::Result<u64> {
 mod tests {
     use std::path::PathBuf;
 
-    use super::{parse_package_list, parse_settle_ms, resolve_config_path, Config};
+    use super::{parse_package_list, parse_settle_ms, resolve_config_path, Config, SettleProfile};
     use crate::driver::AppAction;
 
     #[test]
@@ -204,7 +332,24 @@ mod tests {
         assert_eq!(c.focus_ms, 100);
         assert!(c.allow_packages.is_empty());
         assert!(c.deny_packages.is_empty());
+        assert_eq!(
+            c.confirm_keywords,
+            vec!["pay", "purchase", "delete", "transfer", "send"]
+        );
+        assert!(c.confirm_resource_ids.is_empty());
+        assert!(!c.dry_run);
         assert!(c.is_allowed(AppAction::Launch, "com.any.app").unwrap());
+    }
+
+    #[test]
+    fn config_missing_guardrail_fields_use_defaults() {
+        let c: Config = serde_json::from_str(r#"{"settle_ms": 100}"#).unwrap();
+        assert_eq!(c.settle_ms, 100);
+        assert_eq!(
+            c.confirm_keywords,
+            vec!["pay", "purchase", "delete", "transfer", "send"]
+        );
+        assert!(!c.dry_run);
     }
 
     #[test]
@@ -513,5 +658,78 @@ mod tests {
 
         let err = Config::load_from_with_source(root.path(), None, |_| None).unwrap_err();
         assert!(format!("{err:#}").contains(".phonecut.json"));
+    }
+
+    #[test]
+    fn default_config_has_idle_detection_and_3s_max_settle() {
+        let c = Config::default();
+        assert!(c.idle_detection);
+        assert_eq!(c.max_settle_ms, 3_000);
+        assert_eq!(c.settle_profile, None);
+    }
+
+    #[test]
+    fn settle_profile_default_ms_values() {
+        assert_eq!(SettleProfile::IosSimulator.default_ms(), 150);
+        assert_eq!(SettleProfile::AndroidUsb.default_ms(), 300);
+        assert_eq!(SettleProfile::AndroidEmulator.default_ms(), 300);
+        assert_eq!(SettleProfile::AndroidWireless.default_ms(), 450);
+    }
+
+    #[test]
+    fn settle_profile_detection_from_device_id() {
+        assert_eq!(
+            SettleProfile::detect("emulator-5554"),
+            SettleProfile::AndroidEmulator
+        );
+        assert_eq!(
+            SettleProfile::detect("192.168.1.50:5555"),
+            SettleProfile::AndroidWireless
+        );
+        assert_eq!(
+            SettleProfile::detect("localhost:5555"),
+            SettleProfile::AndroidWireless
+        );
+        assert_eq!(
+            SettleProfile::detect("ABC123XYZ"),
+            SettleProfile::AndroidUsb
+        );
+    }
+
+    #[test]
+    fn settle_profile_for_platform_prefers_ios_simulator() {
+        use crate::driver::Platform;
+        assert_eq!(
+            SettleProfile::for_platform(&Platform::Ios, "any-ios-id"),
+            SettleProfile::IosSimulator
+        );
+        assert_eq!(
+            SettleProfile::for_platform(&Platform::Android, "emulator-5554"),
+            SettleProfile::AndroidEmulator
+        );
+        assert_eq!(
+            SettleProfile::for_platform(&Platform::Android, "USB-123"),
+            SettleProfile::AndroidUsb
+        );
+    }
+
+    #[test]
+    fn config_settle_profile_env_override() {
+        let dir = tempfile::tempdir().unwrap();
+        let c = Config::load_from(dir.path(), None, |key| {
+            if key == "PHONECUT_SETTLE_PROFILE" {
+                Some("android_wireless".to_string())
+            } else if key == "PHONECUT_IDLE_DETECTION" {
+                Some("false".to_string())
+            } else if key == "PHONECUT_MAX_SETTLE_MS" {
+                Some("5000".to_string())
+            } else {
+                None
+            }
+        })
+        .unwrap();
+        assert_eq!(c.settle_profile, Some("android_wireless".to_string()));
+        assert!(!c.idle_detection);
+        assert_eq!(c.max_settle_ms, 5000);
     }
 }
