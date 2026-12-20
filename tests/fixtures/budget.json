@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "mean_reduction_min_pct": 70.0,
+  "fixtures": {
+    "android_feed_dense.xml": { "max_pruned_bytes": 9500 },
+    "android_form.xml": { "max_pruned_bytes": 3500 },
+    "android_login_noisy.xml": { "max_pruned_bytes": 900 },
+    "android_modal.xml": { "max_pruned_bytes": 850 },
+    "android_settings.xml": { "max_pruned_bytes": 7200 },
+    "android_webview.xml": { "max_pruned_bytes": 6300 },
+    "ios_feed.json": { "max_pruned_bytes": 7500 },
+    "ios_login_noisy.json": { "max_pruned_bytes": 1000 },
+    "ios_settings.json": { "max_pruned_bytes": 4800 },
+    "sample_ui.xml": { "max_pruned_bytes": 2500 }
+  }
+}
