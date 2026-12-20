@@ -21,7 +21,7 @@ Token-efficient mobile control for AI agents. Two ways in:
 1. **Find the device** - `phonecut devices` (skip when exactly one is connected; commands auto-resolve it).
 2. **Dump the tree first** - `phonecut tree`. This is cheap and gives you `[ref_id]`s.
 3. **Act by ref, never by guessed coordinates** - `phonecut tap <ref>` / `phonecut type <ref> "<text>" [--submit]`.
-4. **Re-dump after every action** - refs are only valid for the latest dump of that device. Refs from an older dump will be rejected or point at the wrong element.
+4. **Re-dump after every action** - refs are only valid for the latest dump of that device. Refs from an older dump will be rejected or point at the wrong element. Use `phonecut tree --diff` or `mobile_get_ui_tree` with `diff_only` to get only what changed. Actions can return the fresh tree directly: `phonecut tap <ref> --tree` or `mobile_tap` with `return_tree: true` (plus `settle_ms`, default 350, clamped 0..=5000).
 5. **On failure, read the logs** - `phonecut logs --package <pkg> --level error --tail 50`.
 6. **Screenshot only when stuck** - `phonecut screenshot -o /tmp/screen.png` costs far more than a tree dump; use it to see what the tree cannot express (images, canvas, layout issues).
 
@@ -38,8 +38,9 @@ Token-efficient mobile control for AI agents. Two ways in:
 | Goal | CLI | MCP tool |
 |---|---|---|
 | List devices | `phonecut devices` | `mobile_list_devices` |
-| Dump pruned tree | `phonecut tree [--refs]` | `mobile_get_ui_tree` |
-| Tap by ref/coords | `phonecut tap <ref>` | `mobile_tap` |
+| Dump pruned tree | `phonecut tree [--refs] [--diff]` | `mobile_get_ui_tree` (`diff_only`) |
+| Scroll until found | `phonecut scroll-to --text "Save" [--max-swipes 5]` | `mobile_scroll_to` |
+| Tap by ref/coords | `phonecut tap <ref> [--tree] [--settle-ms 350]` | `mobile_tap` (`return_tree`, `settle_ms`) |
 | Type text | `phonecut type <ref> "text" [--submit]` | `mobile_input_text` |
 | Swipe / key | `phonecut swipe up` / `phonecut key back` | `mobile_swipe_or_key` |
 | Logs | `phonecut logs --level error --tail 50` | `mobile_get_logs` |

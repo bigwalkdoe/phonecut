@@ -1,6 +1,8 @@
 pub mod android_xml;
 pub mod ios_json;
 
+use serde::{Deserialize, Serialize};
+
 use crate::driver::{RawUiNode, Rect};
 
 /// Strip an Android/iOS resource-id namespace prefix at parse time.
@@ -36,7 +38,7 @@ pub(crate) fn normalize_resource_id(
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PrunedTree {
     pub root: RawUiNode,
     pub refs: Vec<(u32, Rect)>,
@@ -442,6 +444,234 @@ pub fn prune_tree_with(
     include_non_interactive: bool,
 ) -> PrunedTree {
     prune_tree_opts(root, screen_w, screen_h, include_non_interactive)
+}
+
+/// Normalized identity/signature for one pruned node.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NodeSignature {
+    pub role: String,
+    pub resource_id: Option<String>,
+    pub text: Option<String>,
+    pub content_desc: Option<String>,
+}
+
+impl NodeSignature {
+    fn of(node: &RawUiNode) -> Self {
+        Self {
+            role: node.class_name.clone(),
+            resource_id: node.resource_id.clone(),
+            text: node.text.clone(),
+            content_desc: node.content_desc.clone(),
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+struct FlatNode {
+    node: RawUiNode,
+    ref_id: Option<u32>,
+}
+
+/// Flatten a pruned tree in DFS pre-order, assigning the same contiguous
+/// pre-clickable refs used by [`assign_refs`].
+fn flatten_with_refs(root: &RawUiNode) -> Vec<FlatNode> {
+    fn walk(node: &RawUiNode, next: &mut u32, out: &mut Vec<FlatNode>) {
+        let ref_id = if node.clickable {
+            let id = *next;
+            *next += 1;
+            Some(id)
+        } else {
+            None
+        };
+        out.push(FlatNode {
+            node: node.clone(),
+            ref_id,
+        });
+        for child in &node.children {
+            walk(child, next, out);
+        }
+    }
+
+    let mut out = Vec::new();
+    let mut next = 1u32;
+    walk(root, &mut next, &mut out);
+    out
+}
+
+/// Render a single node line using the same fields as the full markdown
+/// serializer, optionally prefixed with a fresh `[ref_id]`.
+fn format_node_line(node: &RawUiNode, ref_id: Option<u32>) -> String {
+    let mut out = String::new();
+    if let Some(id) = ref_id {
+        out.push_str(&format!("[{id}] "));
+    }
+    out.push_str(&node.class_name);
+    push_string_field(&mut out, "text", &node.text);
+    push_string_field(&mut out, "content-desc", &node.content_desc);
+    push_string_field(&mut out, "res", &node.resource_id);
+    out.push_str(&format!(
+        " bounds=\"{},{},{},{}\"",
+        node.bounds.x1, node.bounds.y1, node.bounds.x2, node.bounds.y2
+    ));
+    if node.clickable {
+        out.push_str(" clickable");
+    }
+    if node.enabled {
+        out.push_str(" enabled");
+    }
+    if node.focused {
+        out.push_str(" focused");
+    }
+    if let Some(checked) = node.checked {
+        out.push_str(if checked {
+            " checked=true"
+        } else {
+            " checked=false"
+        });
+    }
+    out
+}
+
+fn full_tree_fallback(current: &PrunedTree, changed: usize, reason: String) -> DiffResult {
+    let header = if reason.is_empty() {
+        "[Diff: full tree (no prior snapshot)]".to_string()
+    } else {
+        format!("[Diff: full tree fallback ({reason}; {changed} changes)]")
+    };
+    DiffResult {
+        header: header.clone(),
+        markdown: format!("{header}\n{}", current.markdown.trim_end()),
+        full_fallback: true,
+        added: 0,
+        modified: 0,
+        removed: 0,
+        unchanged: 0,
+    }
+}
+
+/// Result of comparing the current pruned tree with the previous one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DiffResult {
+    pub header: String,
+    pub markdown: String,
+    pub full_fallback: bool,
+    pub added: usize,
+    pub modified: usize,
+    pub removed: usize,
+    pub unchanged: usize,
+}
+
+/// Diff two pruned trees.
+///
+/// Matching is exact on the normalized `(role, resource_id, text,
+/// content_desc)` signature first, then by `resource_id` so text/content edits
+/// are reported as modified rather than remove/add. When more than 70% of the
+/// current nodes changed (or there is no previous snapshot), the full current
+/// markdown is returned with `full_fallback` set.
+pub fn diff_trees(previous: Option<&PrunedTree>, current: &PrunedTree) -> DiffResult {
+    let Some(previous) = previous else {
+        return full_tree_fallback(current, 0, String::new());
+    };
+
+    let previous_nodes = flatten_with_refs(&previous.root);
+    let current_nodes = flatten_with_refs(&current.root);
+    if current_nodes.is_empty() {
+        return full_tree_fallback(current, 0, "empty current tree".to_string());
+    }
+
+    let mut matched: Vec<Option<usize>> = vec![None; current_nodes.len()];
+    let mut exact = vec![false; current_nodes.len()];
+    let mut used_previous = vec![false; previous_nodes.len()];
+    let mut used_current = vec![false; current_nodes.len()];
+
+    for i in 0..current_nodes.len() {
+        let signature = NodeSignature::of(&current_nodes[i].node);
+        if let Some(j) = previous_nodes.iter().enumerate().position(|(j, previous)| {
+            !used_previous[j] && !used_current[i] && NodeSignature::of(&previous.node) == signature
+        }) {
+            used_previous[j] = true;
+            used_current[i] = true;
+            matched[i] = Some(j);
+            exact[i] = true;
+        }
+    }
+
+    for i in 0..current_nodes.len() {
+        if used_current[i] {
+            continue;
+        }
+        let Some(resource_id) = current_nodes[i].node.resource_id.as_deref() else {
+            continue;
+        };
+        if let Some(j) = previous_nodes.iter().enumerate().position(|(j, previous)| {
+            !used_previous[j] && previous.node.resource_id.as_deref() == Some(resource_id)
+        }) {
+            used_previous[j] = true;
+            used_current[i] = true;
+            matched[i] = Some(j);
+        }
+    }
+
+    let mut added = 0;
+    let mut modified = 0;
+    let mut removed = 0;
+    let mut unchanged = 0;
+    let mut body = String::new();
+
+    for i in 0..current_nodes.len() {
+        match matched[i] {
+            Some(_) if exact[i] => {
+                unchanged += 1;
+            }
+            Some(_) => {
+                modified += 1;
+                body.push_str(&format!(
+                    "~ {}\n",
+                    format_node_line(&current_nodes[i].node, current_nodes[i].ref_id)
+                ));
+            }
+            None => {
+                added += 1;
+                body.push_str(&format!(
+                    "+ {}\n",
+                    format_node_line(&current_nodes[i].node, current_nodes[i].ref_id)
+                ));
+            }
+        }
+    }
+
+    for j in 0..previous_nodes.len() {
+        if !used_previous[j] {
+            removed += 1;
+            body.push_str(&format!(
+                "- {}\n",
+                format_node_line(&previous_nodes[j].node, None)
+            ));
+        }
+    }
+
+    let changed = added + modified + removed;
+    let ratio = changed as f64 / current_nodes.len().max(1) as f64;
+    if ratio > 0.70 {
+        return full_tree_fallback(
+            current,
+            changed,
+            format!("{:.0}% of nodes changed", ratio * 100.0),
+        );
+    }
+
+    let header = format!(
+        "[Diff: +{added} added, ~{modified} changed, -{removed} removed; {unchanged} unchanged omitted]"
+    );
+    DiffResult {
+        header: header.clone(),
+        markdown: format!("{header}\n{body}"),
+        full_fallback: false,
+        added,
+        modified,
+        removed,
+        unchanged,
+    }
 }
 
 #[cfg(test)]
