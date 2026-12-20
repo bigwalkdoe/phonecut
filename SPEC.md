@@ -367,3 +367,36 @@ Raw `uiautomator` dumps often exceed 20,000 tokens. Apply these 4 deterministic 
    * Assign contiguous `[ref_id]` values `1..=N` in DFS pre-order to clickable nodes only; non-clickable nodes receive no ref.
    * Serialize a compact Markdown tree: one line per node, indented two spaces per depth with a `- ` marker, prefixed with `[ref_id] ` when clickable, then `class_name` and optional `text=...` / `content-desc=...` / `res=...` fields (JSON-escaped, omitted when empty or absent), `bounds="x1,y1,x2,y2"`, and the flags ` clickable`, ` enabled`, ` focused`, and ` checked=true|false` when set.
    * Emit the resulting `PrunedTree { root, refs, markdown }`; `refs` maps each ref id to its `Rect` for action resolution.
+
+## 7. Telemetry (`phonecut stats`)
+
+Every UI-tree dump and tool invocation is aggregated in `StatsStore` and
+persisted atomically to `$XDG_STATE_HOME/phonecut/stats.json` (schema version
+1). The store records:
+
+* `raw_bytes` / `pruned_bytes`: bytes of the raw XML/JSON dump vs the pruned
+  Markdown tree, summed across all dumps.
+* `tokens_saved`: `(raw_bytes - pruned_bytes) / 4` (4 chars/token heuristic).
+* `tool_counts`: invocation count per MCP tool name.
+* `settle_avg_ms`: mean settle delay actually slept across actions.
+* `last_updated`: unix seconds of the most recent record.
+
+`phonecut stats` prints a human summary; `phonecut stats --json` emits the
+`{"ok": true, "output": {...}}` envelope with the same fields.
+
+## 8. Doctor (`phonecut doctor`)
+
+`phonecut doctor` verifies the runtime environment and configuration:
+
+* `config: ok` plus the config source (file path or built-in defaults).
+* Config health: `settle_ms`, `allow_packages`, `deny_packages`,
+  `confirm_keywords` ranges, and deny/allow glob validity (`config validate`).
+* `adb`: presence and parsed version (`adb version`).
+* `simctl` / `idb`: presence on macOS.
+* `devices`: count and per-device platform + authorization state
+  (`device`/`offline`/`unauthorized`); `authorized` is true only for `device`.
+
+Human output is line-oriented; `phonecut doctor --json` emits the
+`{"ok": true, "output": {...}}` envelope with structured `config`, `tools`,
+and `devices` fields. The command exits nonzero when any required tool is
+missing or config validation fails.

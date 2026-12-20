@@ -69,6 +69,15 @@ pub struct RawUiNode {
     pub children: Vec<RawUiNode>,
 }
 
+/// A raw UI tree dump plus the metadata needed for telemetry. `raw_bytes` is
+/// the size of the original XML/JSON document before pruning.
+#[derive(Debug, Clone)]
+pub struct UiTreeDump {
+    pub foreground: String,
+    pub raw_bytes: usize,
+    pub root: RawUiNode,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SwipeDirection {
     Up,
@@ -140,7 +149,7 @@ pub trait DeviceDriver {
     async fn list_devices(&self) -> anyhow::Result<Vec<DeviceInfo>>;
     async fn screen_size(&self, device_id: &str) -> anyhow::Result<(i32, i32)>;
     async fn foreground_package(&self, device_id: &str) -> anyhow::Result<String>;
-    async fn dump_ui_tree(&self, device_id: &str) -> anyhow::Result<(String, RawUiNode)>;
+    async fn dump_ui_tree(&self, device_id: &str) -> anyhow::Result<UiTreeDump>;
     async fn tap(&self, device_id: &str, x: i32, y: i32, long_press: bool) -> anyhow::Result<()>;
     async fn input_text(&self, device_id: &str, text: &str, submit: bool) -> anyhow::Result<()>;
     async fn swipe(&self, device_id: &str, direction: SwipeDirection) -> anyhow::Result<()>;
@@ -167,7 +176,7 @@ pub trait DynDeviceDriver: Send + Sync {
     async fn list_devices(&self) -> anyhow::Result<Vec<DeviceInfo>>;
     async fn screen_size(&self, device_id: &str) -> anyhow::Result<(i32, i32)>;
     async fn foreground_package(&self, device_id: &str) -> anyhow::Result<String>;
-    async fn dump_ui_tree(&self, device_id: &str) -> anyhow::Result<(String, RawUiNode)>;
+    async fn dump_ui_tree(&self, device_id: &str) -> anyhow::Result<UiTreeDump>;
     async fn tap(&self, device_id: &str, x: i32, y: i32, long_press: bool) -> anyhow::Result<()>;
     async fn input_text(&self, device_id: &str, text: &str, submit: bool) -> anyhow::Result<()>;
     async fn swipe(&self, device_id: &str, direction: SwipeDirection) -> anyhow::Result<()>;
@@ -203,7 +212,7 @@ impl DynDeviceDriver for android::AndroidDriver {
         DeviceDriver::foreground_package(self, device_id).await
     }
 
-    async fn dump_ui_tree(&self, device_id: &str) -> anyhow::Result<(String, RawUiNode)> {
+    async fn dump_ui_tree(&self, device_id: &str) -> anyhow::Result<UiTreeDump> {
         DeviceDriver::dump_ui_tree(self, device_id).await
     }
 
@@ -265,7 +274,7 @@ impl DynDeviceDriver for ios::IosDriver {
         DeviceDriver::foreground_package(self, device_id).await
     }
 
-    async fn dump_ui_tree(&self, device_id: &str) -> anyhow::Result<(String, RawUiNode)> {
+    async fn dump_ui_tree(&self, device_id: &str) -> anyhow::Result<UiTreeDump> {
         DeviceDriver::dump_ui_tree(self, device_id).await
     }
 
@@ -509,8 +518,7 @@ mod tests {
     }
 
     use super::{
-        AppAction, DeviceDriver, DeviceInfo, DeviceKey, LogLevel, Platform, RawUiNode,
-        SwipeDirection,
+        AppAction, DeviceDriver, DeviceInfo, DeviceKey, LogLevel, Platform, SwipeDirection,
     };
 
     #[test]
@@ -549,7 +557,10 @@ mod tests {
             Ok((1080, 1920))
         }
 
-        async fn dump_ui_tree(&self, _device_id: &str) -> anyhow::Result<(String, RawUiNode)> {
+        async fn dump_ui_tree(
+            &self,
+            _device_id: &str,
+        ) -> anyhow::Result<crate::driver::UiTreeDump> {
             unimplemented!()
         }
 

@@ -5,6 +5,25 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.9.0] - 2026-12-20
+
+### Added
+
+- `phonecut stats` CLI command and telemetry: raw vs pruned bytes, estimated
+  tokens saved (4 chars/token), per-tool invocation counts, and average settle
+  latency persisted to `$XDG_STATE_HOME/phonecut/stats.json` with `--json` and
+  human summaries.
+- `phonecut doctor --json` enhancements: parsed `adb` version, per-device
+  authorization state (`device`/`offline`/`unauthorized`), `idb` reachability,
+  config source/path, settle/allow/deny/confirm-keyword ranges, and deny/allow
+  glob validity. Human output keeps the previous `tool: ok|failed` lines.
+
+### Changed
+
+- Internal `dump_ui_tree` contract now returns the raw dump byte count alongside
+  the foreground and pruned tree, enabling telemetry and token-budget
+  accounting. Public MCP/JSON output is unchanged.
+
 ## [0.8.0] - 2026-12-20
 
 ### Added

@@ -50,6 +50,8 @@ Token-efficient mobile control for AI agents. Two ways in:
 | Frame burst | `phonecut frames --seconds 2 -o dir/` | `mobile_capture_frames` |
 | App control | `phonecut app launch <pkg>` | `mobile_app_control` |
 | Stay awake | `phonecut app stay-awake on` | `mobile_stay_awake` |
+| Telemetry | `phonecut stats [--json]` | — |
+| Environment check | `phonecut doctor [--json]` | — |
 
 ## For other agents
 

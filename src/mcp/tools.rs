@@ -12,8 +12,7 @@ use crate::driver::{
     AppAction, DeviceKey, DriverManager, DynDeviceDriver, LogLevel, RawUiNode, SwipeDirection,
 };
 use crate::pruner::{diff_trees, prune_tree_opts, PrunedTree};
-use crate::state::ref_cache::RefCache;
-use crate::state::tree_snapshot::TreeSnapshotStore;
+use crate::state::{ref_cache::RefCache, stats::StatsStore, tree_snapshot::TreeSnapshotStore};
 use crate::vision;
 
 const FOCUS_DELAY_MS: u64 = 150;
@@ -86,6 +85,7 @@ pub struct ToolExecutor {
     manager: DriverManager,
     ref_cache: RefCache,
     snapshots: TreeSnapshotStore,
+    stats: StatsStore,
 }
 
 impl ToolExecutor {
@@ -107,6 +107,7 @@ impl ToolExecutor {
             DriverManager::new(android, ios),
             RefCache::new(),
             TreeSnapshotStore::new(),
+            StatsStore::new(),
         )
     }
 
@@ -121,6 +122,7 @@ impl ToolExecutor {
             ),
             RefCache::new(),
             TreeSnapshotStore::with_path(snapshot_path),
+            StatsStore::new(),
         )
     }
 
@@ -129,12 +131,14 @@ impl ToolExecutor {
         manager: DriverManager,
         ref_cache: RefCache,
         snapshots: TreeSnapshotStore,
+        stats: StatsStore,
     ) -> Self {
         Self {
             config,
             manager,
             ref_cache,
             snapshots,
+            stats,
         }
     }
 
@@ -150,6 +154,10 @@ impl ToolExecutor {
         &self.snapshots
     }
 
+    pub fn stats(&self) -> &StatsStore {
+        &self.stats
+    }
+
     pub fn load_refs(&self, device_id: &str, refs: &[(u32, crate::driver::Rect)]) {
         self.ref_cache.insert(device_id, refs);
     }
@@ -159,6 +167,7 @@ impl ToolExecutor {
     }
 
     pub async fn call(&self, name: &str, args: Value) -> Option<ToolResult> {
+        self.stats.record_tool(name);
         let result = match name {
             "mobile_list_devices" => Some(self.handle_list_devices(args).await),
             "mobile_app_control" => Some(self.handle_app_control(args).await),
@@ -213,6 +222,7 @@ impl ToolExecutor {
     ) -> Result<ToolResult> {
         let ms = Self::resolve_action_settle_ms(settle_ms);
         if ms > 0 {
+            self.stats.record_settle(ms);
             tokio::time::sleep(Duration::from_millis(ms)).await;
         }
         if !return_tree {
@@ -271,11 +281,13 @@ impl ToolExecutor {
         include_non_interactive: bool,
     ) -> Result<(String, PrunedTree)> {
         let driver = self.driver_for(device_id);
-        let (foreground, root) = driver.dump_ui_tree(device_id).await?;
+        let dump = driver.dump_ui_tree(device_id).await?;
         let (w, h) = driver.screen_size(device_id).await?;
-        let pruned = prune_tree_opts(root, w, h, include_non_interactive);
+        let pruned = prune_tree_opts(dump.root, w, h, include_non_interactive);
         self.ref_cache.insert(device_id, &pruned.refs);
-        Ok((foreground, pruned))
+        self.stats
+            .record_tree(dump.raw_bytes, pruned.markdown.len());
+        Ok((dump.foreground, pruned))
     }
 
     async fn handle_get_ui_tree(&self, args: Value) -> Result<ToolResult> {
@@ -517,6 +529,7 @@ impl ToolExecutor {
             driver.swipe(&device_id, direction.into()).await?;
             swipes += 1;
             if settle_ms > 0 {
+                self.stats.record_settle(settle_ms);
                 tokio::time::sleep(Duration::from_millis(settle_ms)).await;
             }
         }
@@ -1591,7 +1604,9 @@ pub struct WaitStep {
 #[cfg(test)]
 pub(crate) mod test_support {
     use super::*;
-    use crate::driver::{AppAction, DeviceInfo, DeviceKey, Platform, Rect, SwipeDirection};
+    use crate::driver::{
+        AppAction, DeviceInfo, DeviceKey, Platform, Rect, SwipeDirection, UiTreeDump,
+    };
     use std::sync::Mutex;
 
     pub fn device(platform: Platform, id: &str) -> DeviceInfo {
@@ -1759,10 +1774,7 @@ pub(crate) mod test_support {
                 .ok_or_else(|| anyhow::anyhow!("no screen size"))
         }
 
-        async fn dump_ui_tree(
-            &self,
-            device_id: &str,
-        ) -> anyhow::Result<(String, crate::driver::RawUiNode)> {
+        async fn dump_ui_tree(&self, device_id: &str) -> anyhow::Result<UiTreeDump> {
             self.record(format!("dump_ui_tree:{device_id}"));
             let tree = {
                 let mut sequence = self.tree_sequence.lock().unwrap();
@@ -1777,7 +1789,14 @@ pub(crate) mod test_support {
                     sequence.remove(0).clone()
                 }
             };
-            Ok((self.foreground.clone(), tree))
+            let raw_bytes = serde_json::to_string(&tree)
+                .map(|value| value.len())
+                .unwrap_or(0);
+            Ok(UiTreeDump {
+                foreground: self.foreground.clone(),
+                raw_bytes,
+                root: tree,
+            })
         }
 
         async fn tap(

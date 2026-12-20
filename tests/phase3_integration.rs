@@ -104,8 +104,9 @@ async fn driver_prune_refcache_annotate_and_tap_pipeline_works() {
     let fake = FakeAdb::new(XML, &screenshot);
     let driver = AndroidDriver::with_adb(fake.script.clone());
 
-    let (foreground, root) = driver.dump_ui_tree("emulator-5554").await.unwrap();
-    assert_eq!(foreground, "com.example.app/.MainActivity");
+    let dump = driver.dump_ui_tree("emulator-5554").await.unwrap();
+    assert_eq!(dump.foreground, "com.example.app/.MainActivity");
+    let root = dump.root;
     assert_eq!(
         driver.screen_size("emulator-5554").await.unwrap(),
         (400, 300)

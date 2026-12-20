@@ -121,6 +121,7 @@ enum Commands {
         #[command(subcommand)]
         command: ConfigCmd,
     },
+    Stats,
     Refs {
         #[command(subcommand)]
         command: RefsCmd,
@@ -295,7 +296,7 @@ pub async fn run() -> Result<()> {
     match command {
         Commands::Serve => commands::cmd_serve().await,
         Commands::Install => commands::cmd_install(),
-        Commands::Doctor => commands::cmd_doctor().await,
+        Commands::Doctor => commands::cmd_doctor(json).await,
         Commands::Devices => commands::cmd_devices(json).await,
         Commands::Completions { shell } => commands::cmd_completions(shell).await,
         Commands::Swipe {
@@ -375,6 +376,7 @@ pub async fn run() -> Result<()> {
             .await
         }
         Commands::Config { command } => commands::cmd_config(command).await,
+        Commands::Stats => commands::cmd_stats(json).await,
         Commands::Refs { command } => commands::cmd_refs(command, json).await,
         Commands::Shell { device } => commands::cmd_shell(device).await,
         Commands::Tree {
@@ -828,6 +830,20 @@ mod tests {
                 no_tree: false,
                 no_diff: true,
             }
+        );
+    }
+
+    #[test]
+    fn cli_parses_stats() {
+        assert_eq!(
+            Cli::try_parse_from(["phonecut", "stats"]).unwrap().command,
+            Commands::Stats
+        );
+        assert_eq!(
+            Cli::try_parse_from(["phonecut", "stats", "--json"])
+                .unwrap()
+                .command,
+            Commands::Stats
         );
     }
 
