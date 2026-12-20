@@ -1,6 +1,7 @@
 use crate::config::Config;
 use crate::driver::DeviceInfo;
 use crate::mcp::tools::{ToolContent, ToolExecutor, ToolResult};
+use crate::state::stats::StatsStore;
 use anyhow::{anyhow, bail, Context, Result};
 use base64::Engine as _;
 use serde_json::{json, Value};
@@ -12,7 +13,7 @@ use tracing_subscriber::EnvFilter;
 use super::config_cmd;
 use super::output::{
     emit_result, error_text, fail_json, print_text, reject_json_for_binary, render_devices_table,
-    render_refs_summary, result_text,
+    render_refs_summary, result_text, success_envelope,
 };
 use super::refs;
 use super::AppActionCmd;
@@ -55,48 +56,148 @@ pub fn cmd_install() -> Result<()> {
     Ok(())
 }
 
-pub async fn cmd_doctor() -> Result<()> {
-    let config = Config::from_env()?;
-    println!("config: ok");
+pub async fn cmd_doctor(json: bool) -> Result<()> {
+    let (config, config_source) = Config::load_with_source()?;
     let mut healthy = true;
+    let mut tool_checks: Vec<(String, bool, String)> = Vec::new();
+
+    // adb: presence plus parsed version.
+    let adb_result = std::process::Command::new("adb").args(["version"]).output();
+    let (adb_ok, adb_detail) = match adb_result {
+        Ok(out) if out.status.success() => {
+            let text = String::from_utf8_lossy(&out.stdout);
+            let version = parse_adb_version(&text);
+            (true, format!("ok ({version})"))
+        }
+        Ok(out) => {
+            healthy = false;
+            (false, format!("failed (exit status {})", out.status))
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            healthy = false;
+            (false, "failed (not found)".to_string())
+        }
+        Err(e) => {
+            healthy = false;
+            (false, format!("failed ({e})"))
+        }
+    };
+    tool_checks.push(("adb".to_string(), adb_ok, adb_detail));
 
     for (label, program, args) in [
-        ("adb", "adb", &["version"][..]),
         ("simctl", "xcrun", &["simctl", "help"][..]),
         ("idb", "idb", &["--version"][..]),
     ] {
         match check_tool(program, args) {
-            Ok(()) => println!("{label}: ok"),
+            Ok(()) => tool_checks.push((label.to_string(), true, "ok".to_string())),
             Err(reason) => {
                 healthy = false;
-                println!("{label}: failed ({reason})");
+                tool_checks.push((label.to_string(), false, format!("failed ({reason})")));
             }
         }
     }
 
-    let devices_line = match list_device_count(config).await {
-        Some(n) => format!("devices: {n} connected"),
-        None => "devices: unavailable".to_string(),
-    };
-    println!("{devices_line}");
+    // Config health: source, ranges, glob validity.
+    let config_healthy = config.validate().is_ok();
+    if !config_healthy {
+        healthy = false;
+    }
+    let config_summary = format!(
+        "settle_ms={}ms allow_packages=[{}] deny_packages=[{}] confirm_keywords=[{}]",
+        config.settle_ms,
+        config.allow_packages.join(","),
+        config.deny_packages.join(","),
+        config.confirm_keywords.join(",")
+    );
+
+    // Device health: id + authorization state.
+    let device_report = list_device_report(&config).await.unwrap_or_default();
+
+    if json {
+        let mut devices_json = Vec::new();
+        for d in &device_report {
+            devices_json.push(json!({
+                "device_id": d.device_id,
+                "platform": d.platform,
+                "state": d.state,
+                "authorized": d.state == "device",
+            }));
+        }
+        let report = json!({
+            "healthy": healthy,
+            "config": {
+                "source": config_source.map(|p| p.to_string_lossy().to_string()),
+                "settle_ms": config.settle_ms,
+                "allow_packages": config.allow_packages,
+                "deny_packages": config.deny_packages,
+                "confirm_keywords": config.confirm_keywords,
+                "glob_valid": config_healthy,
+            },
+            "tools": tool_checks
+                .iter()
+                .map(|(name, ok, detail)| {
+                    json!({ "name": name, "ok": ok, "detail": detail })
+                })
+                .collect::<Vec<_>>(),
+            "devices": devices_json,
+        });
+        println!(
+            "{}",
+            serde_json::to_string(&success_envelope(&report.to_string()))
+                .expect("envelope serializes")
+        );
+        if healthy {
+            return Ok(());
+        }
+        bail!("doctor: one or more checks failed")
+    }
+
+    let source_line = config_source
+        .map(|p| format!(" (source: {})", p.display()))
+        .unwrap_or_else(|| " (source: built-in defaults)".to_string());
+    println!("config: ok{source_line}");
+    println!("config: {config_summary}");
+    println!(
+        "config: glob validation {}",
+        if config_healthy { "ok" } else { "failed" }
+    );
+    for (name, _ok, detail) in &tool_checks {
+        println!("{name}: {detail}");
+    }
+    match device_report.len() {
+        0 => println!("devices: none connected"),
+        1 => println!("devices: 1 connected"),
+        n => println!("devices: {n} connected"),
+    }
+    for d in &device_report {
+        println!("  {} ({}): {}", d.device_id, d.platform, d.state);
+    }
     if healthy {
+        println!("doctor: healthy");
         Ok(())
     } else {
-        bail!("doctor: one or more required tools are unavailable")
+        bail!("doctor: one or more checks failed")
     }
 }
 
-fn check_tool(program: &str, args: &[&str]) -> Result<(), String> {
-    match std::process::Command::new(program).args(args).output() {
-        Ok(out) if out.status.success() => Ok(()),
-        Ok(out) => Err(format!("exit status {}", out.status)),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Err("not found".to_string()),
-        Err(e) => Err(e.to_string()),
+fn parse_adb_version(text: &str) -> String {
+    // `adb version` prints e.g. "Android Debug Bridge version 1.0.41\n...".
+    for line in text.lines() {
+        if let Some(rest) = line.strip_prefix("Android Debug Bridge version ") {
+            return rest.trim().to_string();
+        }
     }
+    "unknown".to_string()
 }
 
-async fn list_device_count(config: Config) -> Option<usize> {
-    let tools = ToolExecutor::new(config);
+struct DeviceHealth {
+    device_id: String,
+    platform: String,
+    state: String,
+}
+
+async fn list_device_report(config: &Config) -> Option<Vec<DeviceHealth>> {
+    let tools = ToolExecutor::new(config.clone());
     let result = tools.call("mobile_list_devices", json!({})).await?;
     if result.is_error {
         return None;
@@ -106,7 +207,25 @@ async fn list_device_count(config: Config) -> Option<usize> {
         _ => None,
     })?;
     let devices: Vec<DeviceInfo> = serde_json::from_str(text).ok()?;
-    Some(devices.len())
+    Some(
+        devices
+            .into_iter()
+            .map(|d| DeviceHealth {
+                device_id: d.device_id,
+                platform: format!("{:?}", d.platform),
+                state: d.state,
+            })
+            .collect(),
+    )
+}
+
+fn check_tool(program: &str, args: &[&str]) -> Result<(), String> {
+    match std::process::Command::new(program).args(args).output() {
+        Ok(out) if out.status.success() => Ok(()),
+        Ok(out) => Err(format!("exit status {}", out.status)),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Err("not found".to_string()),
+        Err(e) => Err(e.to_string()),
+    }
 }
 
 pub async fn cmd_devices(json: bool) -> Result<()> {
@@ -306,6 +425,39 @@ pub async fn cmd_batch(device: Option<&str>, request: BatchRequest, json: bool) 
     )
     .await?;
     emit_result(&result, json)
+}
+
+pub async fn cmd_stats(json: bool) -> Result<()> {
+    let stats = StatsStore::new().snapshot();
+    if json {
+        let output = serde_json::to_string(&stats).expect("stats serializes");
+        println!(
+            "{}",
+            serde_json::to_string(&success_envelope(&output)).expect("envelope serializes")
+        );
+        return Ok(());
+    }
+    let mut lines = Vec::new();
+    lines.push(format!("phonecut stats (schema v{})", stats.schema_version));
+    lines.push(format!("raw bytes:      {}", stats.raw_bytes));
+    lines.push(format!("pruned bytes:   {}", stats.pruned_bytes));
+    lines.push(format!("tokens saved:   ~{}", stats.tokens_saved));
+    lines.push(format!("average settle: {}ms", stats.settle_avg_ms));
+    if let Some(secs) = stats.last_updated {
+        lines.push(format!("last updated:   {secs} (unix seconds)"));
+    } else {
+        lines.push("last updated:   never".to_string());
+    }
+    if !stats.tool_counts.is_empty() {
+        lines.push("tool calls:".to_string());
+        for (name, count) in &stats.tool_counts {
+            lines.push(format!("  {name}: {count}"));
+        }
+    } else {
+        lines.push("tool calls:   (none)".to_string());
+    }
+    println!("{}", lines.join("\n"));
+    Ok(())
 }
 
 pub async fn cmd_config(command: ConfigCmd) -> Result<()> {

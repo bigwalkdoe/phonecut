@@ -4,8 +4,8 @@ use anyhow::{anyhow, bail, Context, Result};
 use tokio::process::Command;
 
 use crate::driver::{
-    sweep_coords, AppAction, DeviceDriver, DeviceInfo, DeviceKey, LogLevel, RawUiNode,
-    SwipeDirection,
+    sweep_coords, AppAction, DeviceDriver, DeviceInfo, DeviceKey, LogLevel, SwipeDirection,
+    UiTreeDump,
 };
 use crate::pruner::android_xml::parse_android_xml;
 
@@ -244,7 +244,7 @@ impl DeviceDriver for AndroidDriver {
         Ok(parse_android_foreground(&output))
     }
 
-    async fn dump_ui_tree(&self, device_id: &str) -> Result<(String, RawUiNode)> {
+    async fn dump_ui_tree(&self, device_id: &str) -> Result<UiTreeDump> {
         // `exec-out` (not `shell`): uiautomator writes the XML to /dev/tty, and
         // only exec-out wires that to adb's stdout. Through `shell` the device
         // has no tty and the dump silently comes back empty.
@@ -265,7 +265,11 @@ impl DeviceDriver for AndroidDriver {
             .run_string(&["-s", device_id, "shell", "dumpsys", "window", "windows"])
             .await
             .unwrap_or_default();
-        Ok((parse_android_foreground(&foreground_output), root))
+        Ok(UiTreeDump {
+            foreground: parse_android_foreground(&foreground_output),
+            raw_bytes: xml.len(),
+            root,
+        })
     }
 
     async fn tap(&self, device_id: &str, x: i32, y: i32, long_press: bool) -> Result<()> {
@@ -643,8 +647,9 @@ esac
     async fn dump_ui_tree_parses_xml_and_foreground() {
         let fake = FakeAdb::new(XML, LOGCAT, SCREENSHOT);
         let driver = AndroidDriver::with_adb(fake.script.clone());
-        let (foreground, root) = driver.dump_ui_tree("emulator-5554").await.unwrap();
-        assert_eq!(foreground, "com.example.app/.MainActivity");
+        let dump = driver.dump_ui_tree("emulator-5554").await.unwrap();
+        assert_eq!(dump.foreground, "com.example.app/.MainActivity");
+        let root = dump.root;
         assert_eq!(root.class_name, "android.widget.FrameLayout");
         assert_eq!(root.children.len(), 1);
         assert_eq!(root.children[0].class_name, "android.widget.Button");
