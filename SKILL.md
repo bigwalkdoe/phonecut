@@ -40,6 +40,7 @@ Token-efficient mobile control for AI agents. Two ways in:
 | List devices | `phonecut devices` | `mobile_list_devices` |
 | Dump pruned tree | `phonecut tree [--refs] [--diff]` | `mobile_get_ui_tree` (`diff_only`) |
 | Scroll until found | `phonecut scroll-to --text "Save" [--max-swipes 5]` | `mobile_scroll_to` |
+| Wait for condition | `phonecut wait-for --text "Save" [--state gone] [--timeout-ms 5000]` | `mobile_wait_for` |
 | Tap by ref/coords | `phonecut tap <ref> [--tree] [--settle-ms 350]` | `mobile_tap` (`return_tree`, `settle_ms`) |
 | Type text | `phonecut type <ref> "text" [--submit]` | `mobile_input_text` |
 | Swipe / key | `phonecut swipe up` / `phonecut key back` | `mobile_swipe_or_key` |
