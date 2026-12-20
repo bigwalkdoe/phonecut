@@ -42,6 +42,25 @@ pub fn cache_path() -> Result<PathBuf> {
     bail!("cannot determine cache path; set PHONECUT_CACHE_PATH, XDG_CACHE_HOME, or HOME")
 }
 
+/// Path for the per-device previous-tree snapshots used by `--diff`.
+///
+/// Defaults to `snapshots.json` beside the ref cache, and can be overridden
+/// with `PHONECUT_SNAPSHOT_PATH`.
+pub fn snapshot_path() -> Result<PathBuf> {
+    if let Some(value) = std::env::var_os("PHONECUT_SNAPSHOT_PATH") {
+        let path = PathBuf::from(value);
+        if !path.as_os_str().is_empty() {
+            return Ok(path);
+        }
+    }
+    let cache = cache_path()?;
+    let parent = cache
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .ok_or_else(|| anyhow::anyhow!("cache path has no parent directory"))?;
+    Ok(parent.join("snapshots.json"))
+}
+
 pub fn load_store(path: &Path) -> Result<RefStore> {
     match fs::read_to_string(path) {
         Ok(content) => serde_json::from_str(&content)

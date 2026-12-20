@@ -1,6 +1,8 @@
 pub mod android_xml;
 pub mod ios_json;
 
+use serde::{Deserialize, Serialize};
+
 use crate::driver::{RawUiNode, Rect};
 
 /// Strip an Android/iOS resource-id namespace prefix at parse time.
@@ -36,7 +38,7 @@ pub(crate) fn normalize_resource_id(
     }
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PrunedTree {
     pub root: RawUiNode,
     pub refs: Vec<(u32, Rect)>,
@@ -571,17 +573,8 @@ pub fn diff_trees(previous: Option<&PrunedTree>, current: &PrunedTree) -> DiffRe
         return full_tree_fallback(current, 0, String::new());
     };
 
-    let mut previous_nodes = flatten_with_refs(&previous.root);
-    let mut current_nodes = flatten_with_refs(&current.root);
-    // The root container is not actionable and its presence does not indicate
-    // a user-facing change. Drop it from counts and ratios, but keep the ref
-    // numbering from the pre-order walk so remaining IDs match the full tree.
-    if !previous_nodes.is_empty() {
-        previous_nodes.remove(0);
-    }
-    if !current_nodes.is_empty() {
-        current_nodes.remove(0);
-    }
+    let previous_nodes = flatten_with_refs(&previous.root);
+    let current_nodes = flatten_with_refs(&current.root);
     if current_nodes.is_empty() {
         return full_tree_fallback(current, 0, "empty current tree".to_string());
     }

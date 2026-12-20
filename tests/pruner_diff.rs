@@ -74,7 +74,7 @@ fn identical_trees_produce_empty_diff() {
     assert_eq!(diff.added, 0);
     assert_eq!(diff.modified, 0);
     assert_eq!(diff.removed, 0);
-    assert_eq!(diff.unchanged, 2); // two leaves; the root container is excluded
+    assert_eq!(diff.unchanged, 3); // root + two leaves
     assert!(diff.header.contains("+0 added"));
     assert!(diff.header.contains("~0 changed"));
     assert!(diff.header.contains("-0 removed"));

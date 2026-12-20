@@ -3,6 +3,7 @@ use base64::Engine as _;
 use schemars::JsonSchema;
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::{json, Value};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -10,12 +11,17 @@ use crate::config::Config;
 use crate::driver::{
     AppAction, DeviceKey, DriverManager, DynDeviceDriver, LogLevel, SwipeDirection,
 };
-use crate::pruner::prune_tree_opts;
+use crate::pruner::{diff_trees, prune_tree_opts, PrunedTree};
 use crate::state::ref_cache::RefCache;
+use crate::state::tree_snapshot::TreeSnapshotStore;
 use crate::vision;
 
 const FOCUS_DELAY_MS: u64 = 150;
 
+/// Default per-action settle delay when `settle_ms` is omitted.
+const DEFAULT_ACTION_SETTLE_MS: u64 = 350;
+/// Upper bound for a per-action settle delay.
+const MAX_ACTION_SETTLE_MS: u64 = 5_000;
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
 pub enum ToolContent {
@@ -76,6 +82,7 @@ pub struct ToolExecutor {
     config: Config,
     manager: DriverManager,
     ref_cache: RefCache,
+    snapshots: TreeSnapshotStore,
 }
 
 impl ToolExecutor {
@@ -92,10 +99,39 @@ impl ToolExecutor {
         android: Arc<dyn DynDeviceDriver>,
         ios: Arc<dyn DynDeviceDriver>,
     ) -> Self {
+        Self::with_parts(
+            config,
+            DriverManager::new(android, ios),
+            RefCache::new(),
+            TreeSnapshotStore::new(),
+        )
+    }
+
+    /// Create an executor whose tree snapshots are persisted to `path`, so
+    /// `diff_only` works across separate CLI processes.
+    pub fn with_snapshot_path(config: Config, snapshot_path: PathBuf) -> Self {
+        Self::with_parts(
+            config,
+            DriverManager::new(
+                Arc::new(crate::driver::android::AndroidDriver::new()),
+                Arc::new(crate::driver::ios::IosDriver::new()),
+            ),
+            RefCache::new(),
+            TreeSnapshotStore::with_path(snapshot_path),
+        )
+    }
+
+    fn with_parts(
+        config: Config,
+        manager: DriverManager,
+        ref_cache: RefCache,
+        snapshots: TreeSnapshotStore,
+    ) -> Self {
         Self {
             config,
-            manager: DriverManager::new(android, ios),
-            ref_cache: RefCache::new(),
+            manager,
+            ref_cache,
+            snapshots,
         }
     }
 
@@ -105,6 +141,10 @@ impl ToolExecutor {
 
     pub fn ref_cache(&self) -> &RefCache {
         &self.ref_cache
+    }
+
+    pub fn snapshots(&self) -> &TreeSnapshotStore {
+        &self.snapshots
     }
 
     pub fn load_refs(&self, device_id: &str, refs: &[(u32, crate::driver::Rect)]) {
@@ -125,6 +165,7 @@ impl ToolExecutor {
             "mobile_tap" => Some(self.handle_tap(args).await),
             "mobile_input_text" => Some(self.handle_input_text(args).await),
             "mobile_swipe_or_key" => Some(self.handle_swipe_or_key(args).await),
+            "mobile_scroll_to" => Some(self.handle_scroll_to(args).await),
             "mobile_stay_awake" => Some(self.handle_stay_awake(args).await),
             "mobile_capture_frames" => Some(self.handle_capture_frames(args).await),
             _ => None,
@@ -146,6 +187,51 @@ impl ToolExecutor {
     async fn settle(&self) {
         if self.config.settle_ms > 0 {
             tokio::time::sleep(Duration::from_millis(self.config.settle_ms)).await;
+        }
+    }
+
+    fn resolve_action_settle_ms(provided: Option<u64>) -> u64 {
+        provided
+            .unwrap_or(DEFAULT_ACTION_SETTLE_MS)
+            .clamp(0, MAX_ACTION_SETTLE_MS)
+    }
+
+    /// Sleep for the per-action settle delay, then optionally capture and
+    /// append a fresh UI tree. A tree-capture failure never discards the
+    /// action result; it is reported as a warning instead.
+    async fn finish_action(
+        &self,
+        device_id: &str,
+        text: String,
+        return_tree: bool,
+        settle_ms: Option<u64>,
+    ) -> Result<ToolResult> {
+        let ms = Self::resolve_action_settle_ms(settle_ms);
+        if ms > 0 {
+            tokio::time::sleep(Duration::from_millis(ms)).await;
+        }
+        if !return_tree {
+            return Ok(ToolResult::text(text));
+        }
+        match self.capture_tree(device_id, false).await {
+            Ok((_foreground, pruned)) => {
+                let mut combined = text;
+                if !combined.ends_with('\n') {
+                    combined.push('\n');
+                }
+                combined.push_str(&pruned.markdown);
+                Ok(ToolResult::text(combined))
+            }
+            Err(err) => {
+                let mut combined = text;
+                if !combined.ends_with('\n') {
+                    combined.push('\n');
+                }
+                combined.push_str(&format!(
+                    "warning: could not capture tree after action: {err:#}"
+                ));
+                Ok(ToolResult::text(combined))
+            }
         }
     }
 
@@ -174,19 +260,40 @@ impl ToolExecutor {
         }
     }
 
+    async fn capture_tree(
+        &self,
+        device_id: &str,
+        include_non_interactive: bool,
+    ) -> Result<(String, PrunedTree)> {
+        let driver = self.driver_for(device_id);
+        let (foreground, root) = driver.dump_ui_tree(device_id).await?;
+        let (w, h) = driver.screen_size(device_id).await?;
+        let pruned = prune_tree_opts(root, w, h, include_non_interactive);
+        self.ref_cache.insert(device_id, &pruned.refs);
+        Ok((foreground, pruned))
+    }
+
     async fn handle_get_ui_tree(&self, args: Value) -> Result<ToolResult> {
         let args: GetUiTreeArgs = parse_args(args)?;
         let device_id = self.resolve_device(args.device_id.as_deref()).await?;
-        let driver = self.driver_for(&device_id);
-        let (foreground, root) = driver.dump_ui_tree(&device_id).await?;
-        let (w, h) = driver.screen_size(&device_id).await?;
-        let pruned = prune_tree_opts(root, w, h, args.include_non_interactive);
-        self.ref_cache.insert(&device_id, &pruned.refs);
-        let mut text = pruned.markdown.trim_end_matches('\n').to_string();
-        let fg = foreground.trim();
-        if !fg.is_empty() {
-            text = format!("Foreground: {fg}\n{text}");
-        }
+        let (foreground, pruned) = self
+            .capture_tree(&device_id, args.include_non_interactive)
+            .await?;
+        let diff_mode = args.diff_only.unwrap_or(false);
+        let previous = self.snapshots.get(&device_id);
+        let text = if diff_mode {
+            diff_trees(previous.as_ref(), &pruned).markdown
+        } else {
+            pruned.markdown.trim_end_matches('\n').to_string()
+        };
+        // Keep the snapshot current even for full-tree calls so the next
+        // diff has something to compare against.
+        self.snapshots.insert(device_id.clone(), pruned);
+        let text = if diff_mode || foreground.trim().is_empty() {
+            text
+        } else {
+            format!("Foreground: {}\n{text}", foreground.trim())
+        };
         Ok(ToolResult::text(text))
     }
 
@@ -301,13 +408,18 @@ impl ToolExecutor {
         };
         let driver = self.driver_for(&device_id);
         driver.tap(&device_id, x, y, args.long_press).await?;
-        self.settle().await;
         let text = if args.long_press {
             format!("Long-pressed at ({x}, {y})")
         } else {
             format!("Tapped at ({x}, {y})")
         };
-        Ok(ToolResult::text(text))
+        self.finish_action(
+            &device_id,
+            text,
+            args.return_tree.unwrap_or(false),
+            args.settle_ms,
+        )
+        .await
     }
 
     async fn handle_input_text(&self, args: Value) -> Result<ToolResult> {
@@ -328,8 +440,13 @@ impl ToolExecutor {
         driver
             .input_text(&device_id, &args.text, args.submit)
             .await?;
-        self.settle().await;
-        Ok(ToolResult::text("Text entered"))
+        self.finish_action(
+            &device_id,
+            "Text entered".to_string(),
+            args.return_tree.unwrap_or(false),
+            args.settle_ms,
+        )
+        .await
     }
 
     async fn handle_swipe_or_key(&self, args: Value) -> Result<ToolResult> {
@@ -349,9 +466,134 @@ impl ToolExecutor {
             }
             _ => bail!("provide exactly one of direction or key"),
         };
-        self.settle().await;
-        Ok(ToolResult::text(text))
+        self.finish_action(
+            &device_id,
+            text,
+            args.return_tree.unwrap_or(false),
+            args.settle_ms,
+        )
+        .await
     }
+
+    async fn handle_scroll_to(&self, args: Value) -> Result<ToolResult> {
+        let args: ScrollToArgs = parse_args(args)?;
+        let device_id = self.resolve_device(args.device_id.as_deref()).await?;
+        let text = args.text.as_deref();
+        let resource_id = args.resource_id.as_deref();
+        if text.is_none() == resource_id.is_none() {
+            bail!("provide exactly one of text or resource_id");
+        }
+        let direction = args.direction.unwrap_or(SwipeDirectionArg::Down);
+        let max_swipes = args.max_swipes.unwrap_or(5).clamp(0, 15);
+        let settle_ms = Self::resolve_action_settle_ms(args.settle_ms);
+        let driver = self.driver_for(&device_id);
+        let mut swipes = 0u32;
+        loop {
+            let (_foreground, pruned) = self.capture_tree(&device_id, true).await?;
+            if let Some((ref_id, node)) = find_scroll_target(&pruned, text, resource_id) {
+                let mut out = format!(
+                    "Found {} after {swipes} swipe(s).\n",
+                    scroll_query_desc(text, resource_id)
+                );
+                out.push_str(&format_scroll_node(&node, ref_id));
+                out.push_str("\n\n");
+                out.push_str(pruned.markdown.trim_end());
+                return Ok(ToolResult::text(out));
+            }
+            if swipes >= max_swipes {
+                let mut out = format!(
+                    "NotFound: no match for {} after {swipes} swipe(s) in {} (max_swipes={max_swipes}).\n\n",
+                    scroll_query_desc(text, resource_id),
+                    direction.as_name()
+                );
+                out.push_str(pruned.markdown.trim_end());
+                return Ok(ToolResult::text(out));
+            }
+            driver.swipe(&device_id, direction.into()).await?;
+            swipes += 1;
+            if settle_ms > 0 {
+                tokio::time::sleep(Duration::from_millis(settle_ms)).await;
+            }
+        }
+    }
+}
+
+fn scroll_query_desc(text: Option<&str>, resource_id: Option<&str>) -> String {
+    match (text, resource_id) {
+        (Some(value), _) => format!("text {value:?}"),
+        (_, Some(value)) => format!("resource_id {value:?}"),
+        (None, None) => "nothing".to_string(),
+    }
+}
+
+fn find_scroll_target(
+    tree: &PrunedTree,
+    text: Option<&str>,
+    resource_id: Option<&str>,
+) -> Option<(Option<u32>, crate::driver::RawUiNode)> {
+    let text = text.map(|value| value.trim().to_lowercase());
+    let resource_id = resource_id.map(|value| value.trim());
+    fn walk(
+        node: &crate::driver::RawUiNode,
+        next_ref: &mut u32,
+        text: Option<&str>,
+        resource_id: Option<&str>,
+    ) -> Option<(Option<u32>, crate::driver::RawUiNode)> {
+        let ref_id = if node.clickable {
+            let id = *next_ref;
+            *next_ref += 1;
+            Some(id)
+        } else {
+            None
+        };
+        let resource_matches =
+            resource_id.is_some_and(|wanted| node.resource_id.as_deref() == Some(wanted));
+        let text_matches = text.is_some_and(|wanted| {
+            node.text
+                .as_deref()
+                .is_some_and(|value| value.trim().to_lowercase() == wanted)
+                || node
+                    .content_desc
+                    .as_deref()
+                    .is_some_and(|value| value.trim().to_lowercase() == wanted)
+        });
+        if resource_matches || text_matches {
+            return Some((ref_id, node.clone()));
+        }
+        node.children
+            .iter()
+            .find_map(|child| walk(child, next_ref, text, resource_id))
+    }
+    let mut next_ref = 1u32;
+    walk(&tree.root, &mut next_ref, text.as_deref(), resource_id)
+}
+
+fn format_scroll_node(node: &crate::driver::RawUiNode, ref_id: Option<u32>) -> String {
+    let mut out = String::new();
+    if let Some(id) = ref_id {
+        out.push_str(&format!("[{id}] "));
+    }
+    out.push_str(&node.class_name);
+    if let Some(text) = &node.text {
+        out.push_str(&format!(" text={text:?}"));
+    }
+    if let Some(desc) = &node.content_desc {
+        out.push_str(&format!(" content-desc={desc:?}"));
+    }
+    if let Some(resource_id) = &node.resource_id {
+        out.push_str(&format!(" res={resource_id:?}"));
+    }
+    out.push_str(&format!(
+        " bounds={},{},{},{}",
+        node.bounds.x1, node.bounds.y1, node.bounds.x2, node.bounds.y2
+    ));
+    if node.clickable {
+        out.push_str(" clickable");
+    }
+    if node.enabled {
+        out.push_str(" enabled");
+    }
+    out
 }
 
 fn schema_for<T: JsonSchema>() -> Value {
@@ -400,6 +642,12 @@ fn tool_definitions() -> Vec<ToolDefinition> {
             name: "mobile_swipe_or_key",
             description: "Swipe in a direction or press a device key.",
             input_schema: schema_for::<SwipeOrKeyArgs>(),
+        },
+        ToolDefinition {
+            name: "mobile_scroll_to",
+            description:
+                "Scroll until a text label or resource id appears, bounded by max_swipes.",
+            input_schema: schema_for::<ScrollToArgs>(),
         },
         ToolDefinition {
             name: "mobile_stay_awake",
@@ -464,6 +712,8 @@ pub struct GetUiTreeArgs {
     pub device_id: Option<String>,
     #[serde(default)]
     pub include_non_interactive: bool,
+    #[serde(default)]
+    pub diff_only: Option<bool>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -561,6 +811,12 @@ pub struct TapArgs {
     #[serde(default)]
     #[schemars(default)]
     pub long_press: bool,
+    /// When true, capture and append the fresh UI tree after the tap.
+    #[serde(default)]
+    pub return_tree: Option<bool>,
+    /// Per-action settle delay in milliseconds (default 350, clamped 0..=5000).
+    #[serde(default)]
+    pub settle_ms: Option<u64>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -574,6 +830,12 @@ pub struct InputTextArgs {
     #[serde(default)]
     #[schemars(default)]
     pub submit: bool,
+    /// When true, capture and append the fresh UI tree after typing.
+    #[serde(default)]
+    pub return_tree: Option<bool>,
+    /// Per-action settle delay in milliseconds (default 350, clamped 0..=5000).
+    #[serde(default)]
+    pub settle_ms: Option<u64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
@@ -645,6 +907,34 @@ pub struct SwipeOrKeyArgs {
     #[serde(default)]
     #[schemars(default)]
     pub key: Option<DeviceKeyArg>,
+    /// When true, capture and append the fresh UI tree after the action.
+    #[serde(default)]
+    pub return_tree: Option<bool>,
+    /// Per-action settle delay in milliseconds (default 350, clamped 0..=5000).
+    #[serde(default)]
+    pub settle_ms: Option<u64>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct ScrollToArgs {
+    #[serde(default)]
+    pub device_id: Option<String>,
+    /// Text to find (case-insensitive exact match against text/content-desc).
+    #[serde(default)]
+    pub text: Option<String>,
+    /// Resource id to find (exact match).
+    #[serde(default)]
+    pub resource_id: Option<String>,
+    /// Direction to swipe when the target is not visible (default "down").
+    #[serde(default)]
+    #[schemars(default)]
+    pub direction: Option<SwipeDirectionArg>,
+    /// Maximum swipes before giving up (default 5, clamped 0..=15).
+    #[serde(default)]
+    pub max_swipes: Option<u32>,
+    /// Settle delay after each swipe in milliseconds (default 350, clamped 0..=5000).
+    #[serde(default)]
+    pub settle_ms: Option<u64>,
 }
 
 #[cfg(test)]
@@ -703,6 +993,52 @@ pub(crate) mod test_support {
         }
     }
 
+    pub fn sample_button(text: &str) -> crate::driver::RawUiNode {
+        crate::driver::RawUiNode {
+            class_name: "android.widget.Button".to_string(),
+            resource_id: None,
+            text: Some(text.to_string()),
+            content_desc: None,
+            clickable: true,
+            enabled: true,
+            focused: false,
+            checked: None,
+            password: false,
+            visible: true,
+            bounds: Rect {
+                x1: 100,
+                y1: 200,
+                x2: 300,
+                y2: 300,
+            },
+            children: Vec::new(),
+        }
+    }
+
+    pub fn sample_tree_with(label: &str, resource_id: Option<&str>) -> crate::driver::RawUiNode {
+        let mut button = sample_button(label);
+        button.resource_id = resource_id.map(str::to_string);
+        crate::driver::RawUiNode {
+            class_name: "android.widget.FrameLayout".to_string(),
+            resource_id: None,
+            text: None,
+            content_desc: None,
+            clickable: false,
+            enabled: true,
+            focused: false,
+            checked: None,
+            password: false,
+            visible: true,
+            bounds: Rect {
+                x1: 0,
+                y1: 0,
+                x2: 400,
+                y2: 300,
+            },
+            children: vec![button],
+        }
+    }
+
     pub fn sample_png(w: u32, h: u32) -> Vec<u8> {
         let img = image::RgbaImage::from_pixel(w, h, image::Rgba([0, 0, 0, 255]));
         let mut cursor = std::io::Cursor::new(Vec::new());
@@ -717,6 +1053,8 @@ pub(crate) mod test_support {
         pub screen_size: Option<(i32, i32)>,
         pub foreground: String,
         pub tree: Option<crate::driver::RawUiNode>,
+        pub tree_override: Mutex<Option<crate::driver::RawUiNode>>,
+        pub tree_sequence: Mutex<Vec<crate::driver::RawUiNode>>,
         pub png: Vec<u8>,
         pub logs: String,
         pub app_output: String,
@@ -731,6 +1069,8 @@ pub(crate) mod test_support {
                 screen_size: Some((400, 300)),
                 foreground: String::new(),
                 tree: None,
+                tree_override: Mutex::new(None),
+                tree_sequence: Mutex::new(Vec::new()),
                 png: Vec::new(),
                 logs: String::new(),
                 app_output: "Ok".to_string(),
@@ -741,6 +1081,10 @@ pub(crate) mod test_support {
     impl MockDriver {
         pub fn calls(&self) -> Vec<String> {
             self.calls.lock().unwrap().clone()
+        }
+
+        pub fn set_tree(&self, tree: crate::driver::RawUiNode) {
+            *self.tree_override.lock().unwrap() = Some(tree);
         }
 
         fn record(&self, entry: String) {
@@ -769,10 +1113,19 @@ pub(crate) mod test_support {
             device_id: &str,
         ) -> anyhow::Result<(String, crate::driver::RawUiNode)> {
             self.record(format!("dump_ui_tree:{device_id}"));
-            let tree = self
-                .tree
-                .clone()
-                .ok_or_else(|| anyhow::anyhow!("no tree"))?;
+            let tree = {
+                let mut sequence = self.tree_sequence.lock().unwrap();
+                if sequence.is_empty() {
+                    self.tree_override
+                        .lock()
+                        .unwrap()
+                        .clone()
+                        .or_else(|| self.tree.clone())
+                        .ok_or_else(|| anyhow::anyhow!("no tree"))?
+                } else {
+                    sequence.remove(0).clone()
+                }
+            };
             Ok((self.foreground.clone(), tree))
         }
 
@@ -847,11 +1200,14 @@ pub(crate) mod test_support {
 
 #[cfg(test)]
 mod tests {
-    use super::test_support::{device, sample_png, sample_tree, MockDriver};
+    use super::test_support::{
+        device, sample_button, sample_png, sample_tree, sample_tree_with, MockDriver,
+    };
     use super::*;
     use crate::config::Config;
     use crate::driver::{is_ios_device, DeviceInfo, Platform, Rect};
     use serde_json::json;
+    use std::sync::Mutex;
 
     impl ToolContent {
         pub fn text(&self) -> &str {
@@ -1048,6 +1404,7 @@ mod tests {
                 "mobile_tap",
                 "mobile_input_text",
                 "mobile_swipe_or_key",
+                "mobile_scroll_to",
                 "mobile_stay_awake",
                 "mobile_capture_frames",
             ]
@@ -1081,6 +1438,18 @@ mod tests {
             "device_id must be optional so it can be auto-resolved"
         );
         assert!(tree["inputSchema"]["properties"]["device_id"].is_object());
+        assert!(tree["inputSchema"]["properties"]["diff_only"].is_object());
+        for name in ["mobile_tap", "mobile_input_text", "mobile_swipe_or_key"] {
+            let tool = tools.iter().find(|t| t["name"] == name).unwrap();
+            assert!(
+                tool["inputSchema"]["properties"]["return_tree"].is_object(),
+                "{name} missing return_tree"
+            );
+            assert!(
+                tool["inputSchema"]["properties"]["settle_ms"].is_object(),
+                "{name} missing settle_ms"
+            );
+        }
         let tap = tools.iter().find(|t| t["name"] == "mobile_tap").unwrap();
         assert!(tap["inputSchema"]["properties"]["ref_id"].is_object());
         assert!(tap["inputSchema"]["properties"]["x"].is_object());
@@ -1180,6 +1549,559 @@ mod tests {
         let text_ni = result_non_interactive.content[0].text();
         assert!(text_ni.contains("FrameLayout"), "{text_ni}");
         assert_eq!(tools.ref_cache().refs("emulator-5554").len(), 1);
+    }
+
+    #[tokio::test]
+    async fn get_ui_tree_diff_only_falls_back_then_diffs_identical_tree() {
+        let android = Arc::new(MockDriver {
+            tree: Some(sample_tree()),
+            foreground: "com.example.app/.MainActivity".to_string(),
+            ..Default::default()
+        });
+        let ios = Arc::new(MockDriver::default());
+        let (tools, _, _) = tools_with(android.clone(), ios);
+
+        let first = tools
+            .call(
+                "mobile_get_ui_tree",
+                json!({"device_id": "emulator-5554", "diff_only": true}),
+            )
+            .await
+            .unwrap();
+        assert!(!first.is_error);
+        let first_text = first.content[0].text();
+        assert!(
+            first_text.contains("[Diff: full tree (no prior snapshot)]"),
+            "{first_text}"
+        );
+        assert!(
+            first_text.contains("[1] android.widget.Button"),
+            "{first_text}"
+        );
+        assert!(
+            !first_text.contains("Foreground:"),
+            "diff output should not prepend foreground: {first_text}"
+        );
+
+        let second = tools
+            .call(
+                "mobile_get_ui_tree",
+                json!({"device_id": "emulator-5554", "diff_only": true}),
+            )
+            .await
+            .unwrap();
+        let second_text = second.content[0].text();
+        assert!(second_text.contains("+0 added"), "{second_text}");
+        assert!(second_text.contains("~0 changed"), "{second_text}");
+        assert!(second_text.contains("-0 removed"), "{second_text}");
+        assert!(second_text.contains("unchanged omitted"), "{second_text}");
+        assert!(
+            !second_text.contains("android.widget.Button"),
+            "unchanged nodes should be omitted: {second_text}"
+        );
+    }
+
+    #[tokio::test]
+    async fn get_ui_tree_full_call_updates_snapshot_for_next_diff() {
+        let android = Arc::new(MockDriver {
+            foreground: "com.example.app/.MainActivity".to_string(),
+            tree: Some(sample_tree()),
+            ..Default::default()
+        });
+        let ios = Arc::new(MockDriver::default());
+        let (tools, _, _) = tools_with(android, ios);
+
+        let full = tools
+            .call("mobile_get_ui_tree", json!({"device_id": "emulator-5554"}))
+            .await
+            .unwrap();
+        assert!(full.content[0].text().contains("Foreground:"));
+
+        let diff = tools
+            .call(
+                "mobile_get_ui_tree",
+                json!({"device_id": "emulator-5554", "diff_only": true}),
+            )
+            .await
+            .unwrap();
+        let text = diff.content[0].text();
+        assert!(text.contains("+0 added"), "{text}");
+        assert!(!text.contains("no prior snapshot"), "{text}");
+    }
+
+    #[tokio::test]
+    async fn get_ui_tree_diff_only_reports_changes_with_fresh_refs() {
+        let mut base = sample_tree();
+        base.children[0].resource_id = Some("com.example:save".to_string());
+        base.children.push(sample_button("Cancel"));
+        let android = Arc::new(MockDriver {
+            tree: Some(base.clone()),
+            ..Default::default()
+        });
+        let ios = Arc::new(MockDriver::default());
+        let (tools, android, _) = tools_with(android, ios);
+
+        tools
+            .call("mobile_get_ui_tree", json!({"device_id": "emulator-5554"}))
+            .await
+            .unwrap();
+
+        let mut changed = base;
+        changed.children[0].text = Some("Save!".to_string());
+        changed.children.push(sample_button("Continue"));
+        android.set_tree(changed);
+
+        let diff = tools
+            .call(
+                "mobile_get_ui_tree",
+                json!({"device_id": "emulator-5554", "diff_only": true}),
+            )
+            .await
+            .unwrap();
+        let text = diff.content[0].text();
+        assert!(
+            text.contains("~ [1] android.widget.Button text=\"Save!\""),
+            "{text}"
+        );
+        assert!(
+            text.contains("+ [3] android.widget.Button text=\"Continue\""),
+            "{text}"
+        );
+        assert!(
+            !text.contains("Cancel"),
+            "unchanged node should be omitted: {text}"
+        );
+        assert!(text.contains("+1 added"), "{text}");
+        assert!(text.contains("~1 changed"), "{text}");
+        assert!(text.contains("-0 removed"), "{text}");
+        assert!(text.contains("unchanged omitted"), "{text}");
+    }
+
+    #[tokio::test]
+    async fn get_ui_tree_diff_only_falls_back_to_full_tree_on_large_change() {
+        let android = Arc::new(MockDriver {
+            tree: Some(sample_tree()),
+            ..Default::default()
+        });
+        let ios = Arc::new(MockDriver::default());
+        let (tools, android, _) = tools_with(android, ios);
+
+        tools
+            .call("mobile_get_ui_tree", json!({"device_id": "emulator-5554"}))
+            .await
+            .unwrap();
+
+        let mut replaced = sample_tree();
+        replaced.children[0].text = Some("Other".to_string());
+        replaced.children[0].resource_id = None;
+        android.set_tree(replaced);
+
+        let diff = tools
+            .call(
+                "mobile_get_ui_tree",
+                json!({"device_id": "emulator-5554", "diff_only": true}),
+            )
+            .await
+            .unwrap();
+        let text = diff.content[0].text();
+        assert!(text.contains("[Diff: full tree fallback"), "{text}");
+        assert!(text.contains("Other"), "{text}");
+        assert!(text.contains("[1] android.widget.Button"), "{text}");
+    }
+
+    #[tokio::test]
+    async fn tap_with_return_tree_appends_fresh_tree_and_refreshes_refs() {
+        let android = Arc::new(MockDriver {
+            tree: Some(sample_tree()),
+            ..Default::default()
+        });
+        let ios = Arc::new(MockDriver::default());
+        let (tools, android, _) = tools_with(android, ios);
+        tools.ref_cache().insert(
+            "emulator-5554",
+            &[(
+                1,
+                Rect {
+                    x1: 100,
+                    y1: 100,
+                    x2: 300,
+                    y2: 200,
+                },
+            )],
+        );
+
+        let result = tools
+            .call(
+                "mobile_tap",
+                json!({
+                    "device_id": "emulator-5554",
+                    "ref_id": 1,
+                    "return_tree": true,
+                    "settle_ms": 0
+                }),
+            )
+            .await
+            .unwrap();
+        assert!(!result.is_error, "{}", result.content[0].text());
+        let text = result.content[0].text();
+        assert!(text.contains("Tapped at (200, 150)"), "{text}");
+        assert!(text.contains("android.widget.Button"), "{text}");
+        assert!(text.contains("Save"), "{text}");
+        assert_eq!(tools.ref_cache().refs("emulator-5554").len(), 1);
+        let calls = android.calls();
+        assert!(
+            calls.iter().any(|c| c == "tap:emulator-5554:200:150:false"),
+            "{calls:?}"
+        );
+        assert!(
+            calls.iter().any(|c| c == "dump_ui_tree:emulator-5554"),
+            "{calls:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn tap_without_return_tree_does_not_capture_a_tree() {
+        let android = Arc::new(MockDriver {
+            tree: Some(sample_tree()),
+            ..Default::default()
+        });
+        let ios = Arc::new(MockDriver::default());
+        let (tools, android, _) = tools_with(android, ios);
+        tools.ref_cache().insert(
+            "emulator-5554",
+            &[(
+                1,
+                Rect {
+                    x1: 100,
+                    y1: 100,
+                    x2: 300,
+                    y2: 200,
+                },
+            )],
+        );
+
+        let result = tools
+            .call(
+                "mobile_tap",
+                json!({"device_id": "emulator-5554", "ref_id": 1, "settle_ms": 0}),
+            )
+            .await
+            .unwrap();
+        assert!(!result.is_error);
+        let calls = android.calls();
+        assert!(
+            calls.iter().any(|c| c == "tap:emulator-5554:200:150:false"),
+            "{calls:?}"
+        );
+        assert!(
+            !calls.iter().any(|c| c == "dump_ui_tree:emulator-5554"),
+            "should not capture a tree: {calls:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn tap_return_tree_still_reports_action_when_tree_capture_fails() {
+        let android = Arc::new(MockDriver {
+            tree: None,
+            ..Default::default()
+        });
+        let ios = Arc::new(MockDriver::default());
+        let (tools, android, _) = tools_with(android, ios);
+        tools.ref_cache().insert(
+            "emulator-5554",
+            &[(
+                1,
+                Rect {
+                    x1: 100,
+                    y1: 100,
+                    x2: 300,
+                    y2: 200,
+                },
+            )],
+        );
+
+        let result = tools
+            .call(
+                "mobile_tap",
+                json!({
+                    "device_id": "emulator-5554",
+                    "ref_id": 1,
+                    "return_tree": true,
+                    "settle_ms": 0
+                }),
+            )
+            .await
+            .unwrap();
+        assert!(!result.is_error, "action should still succeed: {result:?}");
+        let text = result.content[0].text();
+        assert!(text.contains("Tapped at (200, 150)"), "{text}");
+        assert!(text.contains("warning: could not capture tree"), "{text}");
+        assert!(android
+            .calls()
+            .iter()
+            .any(|c| c == "tap:emulator-5554:200:150:false"));
+    }
+
+    #[tokio::test]
+    async fn input_text_with_return_tree_appends_fresh_tree() {
+        let android = Arc::new(MockDriver {
+            tree: Some(sample_tree()),
+            ..Default::default()
+        });
+        let ios = Arc::new(MockDriver::default());
+        let (tools, android, _) = tools_with(android, ios);
+        tools.ref_cache().insert(
+            "emulator-5554",
+            &[(
+                1,
+                Rect {
+                    x1: 100,
+                    y1: 100,
+                    x2: 300,
+                    y2: 200,
+                },
+            )],
+        );
+
+        let result = tools
+            .call(
+                "mobile_input_text",
+                json!({
+                    "device_id": "emulator-5554",
+                    "ref_id": 1,
+                    "text": "hello",
+                    "return_tree": true,
+                    "settle_ms": 0
+                }),
+            )
+            .await
+            .unwrap();
+        assert!(!result.is_error, "{}", result.content[0].text());
+        let text = result.content[0].text();
+        assert!(text.contains("Text entered"), "{text}");
+        assert!(text.contains("android.widget.Button"), "{text}");
+        let calls = android.calls();
+        assert!(
+            calls
+                .iter()
+                .any(|c| c == "input_text:emulator-5554:hello:false"),
+            "{calls:?}"
+        );
+        assert!(
+            calls.iter().any(|c| c == "dump_ui_tree:emulator-5554"),
+            "{calls:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn swipe_with_return_tree_appends_fresh_tree() {
+        let android = Arc::new(MockDriver {
+            tree: Some(sample_tree()),
+            ..Default::default()
+        });
+        let ios = Arc::new(MockDriver::default());
+        let (tools, android, _) = tools_with(android, ios);
+
+        let result = tools
+            .call(
+                "mobile_swipe_or_key",
+                json!({
+                    "device_id": "emulator-5554",
+                    "direction": "down",
+                    "return_tree": true,
+                    "settle_ms": 0
+                }),
+            )
+            .await
+            .unwrap();
+        assert!(!result.is_error, "{}", result.content[0].text());
+        let text = result.content[0].text();
+        assert!(text.contains("Swiped down"), "{text}");
+        assert!(text.contains("android.widget.Button"), "{text}");
+        assert!(android
+            .calls()
+            .iter()
+            .any(|c| c == "dump_ui_tree:emulator-5554"));
+    }
+
+    #[tokio::test]
+    async fn key_with_return_tree_appends_fresh_tree() {
+        let android = Arc::new(MockDriver {
+            tree: Some(sample_tree()),
+            ..Default::default()
+        });
+        let ios = Arc::new(MockDriver::default());
+        let (tools, _, _) = tools_with(android, ios);
+
+        let result = tools
+            .call(
+                "mobile_swipe_or_key",
+                json!({
+                    "device_id": "emulator-5554",
+                    "key": "back",
+                    "return_tree": true,
+                    "settle_ms": 0
+                }),
+            )
+            .await
+            .unwrap();
+        assert!(!result.is_error, "{}", result.content[0].text());
+        let text = result.content[0].text();
+        assert!(text.contains("Pressed back"), "{text}");
+        assert!(text.contains("android.widget.Button"), "{text}");
+    }
+
+    #[tokio::test]
+    async fn scroll_to_finds_target_after_one_swipe() {
+        let android = Arc::new(MockDriver {
+            tree_sequence: Mutex::new(vec![
+                sample_tree_with("Cancel", None),
+                sample_tree_with("Save", None),
+            ]),
+            ..Default::default()
+        });
+        let ios = Arc::new(MockDriver::default());
+        let (tools, android, _) = tools_with(android, ios);
+
+        let result = tools
+            .call(
+                "mobile_scroll_to",
+                json!({
+                    "device_id": "emulator-5554",
+                    "text": "Save",
+                    "max_swipes": 3,
+                    "settle_ms": 0
+                }),
+            )
+            .await
+            .unwrap();
+        assert!(!result.is_error, "{}", result.content[0].text());
+        let text = result.content[0].text();
+        assert!(
+            text.contains("Found text \"Save\" after 1 swipe(s)"),
+            "{text}"
+        );
+        assert!(text.contains("android.widget.Button"), "{text}");
+        let calls = android.calls();
+        assert_eq!(
+            calls
+                .iter()
+                .filter(|c| c.starts_with("swipe:emulator-5554"))
+                .count(),
+            1,
+            "{calls:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn scroll_to_finds_by_resource_id() {
+        let android = Arc::new(MockDriver {
+            tree: Some(sample_tree_with("Save", Some("com.example:save"))),
+            ..Default::default()
+        });
+        let ios = Arc::new(MockDriver::default());
+        let (tools, _, _) = tools_with(android, ios);
+
+        let result = tools
+            .call(
+                "mobile_scroll_to",
+                json!({
+                    "device_id": "emulator-5554",
+                    "resource_id": "com.example:save",
+                    "max_swipes": 2,
+                    "settle_ms": 0
+                }),
+            )
+            .await
+            .unwrap();
+        assert!(!result.is_error, "{}", result.content[0].text());
+        let text = result.content[0].text();
+        assert!(
+            text.contains("Found resource_id \"com.example:save\" after 0 swipe(s)"),
+            "{text}"
+        );
+        assert!(text.contains("res=\"com.example:save\""), "{text}");
+    }
+
+    #[tokio::test]
+    async fn scroll_to_reports_not_found_with_bounded_swipes() {
+        let android = Arc::new(MockDriver {
+            tree: Some(sample_tree_with("Cancel", None)),
+            ..Default::default()
+        });
+        let ios = Arc::new(MockDriver::default());
+        let (tools, android, _) = tools_with(android, ios);
+
+        let result = tools
+            .call(
+                "mobile_scroll_to",
+                json!({
+                    "device_id": "emulator-5554",
+                    "text": "Missing",
+                    "max_swipes": 2,
+                    "settle_ms": 0
+                }),
+            )
+            .await
+            .unwrap();
+        assert!(!result.is_error, "{}", result.content[0].text());
+        let text = result.content[0].text();
+        assert!(text.contains("NotFound"), "{text}");
+        assert!(text.contains("after 2 swipe(s)"), "{text}");
+        assert!(text.contains("max_swipes=2"), "{text}");
+        let calls = android.calls();
+        assert_eq!(
+            calls
+                .iter()
+                .filter(|c| c.starts_with("swipe:emulator-5554"))
+                .count(),
+            2,
+            "{calls:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn scroll_to_clamps_max_swipes_to_fifteen() {
+        let android = Arc::new(MockDriver {
+            tree: Some(sample_tree_with("Cancel", None)),
+            ..Default::default()
+        });
+        let ios = Arc::new(MockDriver::default());
+        let (tools, android, _) = tools_with(android, ios);
+
+        let result = tools
+            .call(
+                "mobile_scroll_to",
+                json!({
+                    "device_id": "emulator-5554",
+                    "text": "Missing",
+                    "max_swipes": 100,
+                    "settle_ms": 0
+                }),
+            )
+            .await
+            .unwrap();
+        assert!(!result.is_error, "{}", result.content[0].text());
+        let text = result.content[0].text();
+        assert!(text.contains("after 15 swipe(s)"), "{text}");
+        assert!(text.contains("max_swipes=15"), "{text}");
+        let calls = android.calls();
+        assert_eq!(
+            calls
+                .iter()
+                .filter(|c| c.starts_with("swipe:emulator-5554"))
+                .count(),
+            15,
+            "{calls:?}"
+        );
+    }
+
+    #[test]
+    fn action_settle_ms_defaults_and_clamps() {
+        assert_eq!(ToolExecutor::resolve_action_settle_ms(None), 350);
+        assert_eq!(ToolExecutor::resolve_action_settle_ms(Some(0)), 0);
+        assert_eq!(ToolExecutor::resolve_action_settle_ms(Some(5001)), 5000);
+        assert_eq!(ToolExecutor::resolve_action_settle_ms(Some(1000)), 1000);
     }
 
     #[tokio::test]
