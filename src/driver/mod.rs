@@ -143,7 +143,12 @@ pub trait DeviceDriver {
     async fn dump_ui_tree(&self, device_id: &str) -> anyhow::Result<(String, RawUiNode)>;
     async fn tap(&self, device_id: &str, x: i32, y: i32, long_press: bool) -> anyhow::Result<()>;
     async fn input_text(&self, device_id: &str, text: &str, submit: bool) -> anyhow::Result<()>;
-    async fn swipe(&self, device_id: &str, direction: SwipeDirection) -> anyhow::Result<()>;
+    async fn swipe(
+        &self,
+        device_id: &str,
+        direction: SwipeDirection,
+        duration_ms: u64,
+    ) -> anyhow::Result<()>;
     async fn press_key(&self, device_id: &str, key: DeviceKey) -> anyhow::Result<()>;
     async fn app_control(
         &self,
@@ -170,7 +175,12 @@ pub trait DynDeviceDriver: Send + Sync {
     async fn dump_ui_tree(&self, device_id: &str) -> anyhow::Result<(String, RawUiNode)>;
     async fn tap(&self, device_id: &str, x: i32, y: i32, long_press: bool) -> anyhow::Result<()>;
     async fn input_text(&self, device_id: &str, text: &str, submit: bool) -> anyhow::Result<()>;
-    async fn swipe(&self, device_id: &str, direction: SwipeDirection) -> anyhow::Result<()>;
+    async fn swipe(
+        &self,
+        device_id: &str,
+        direction: SwipeDirection,
+        duration_ms: u64,
+    ) -> anyhow::Result<()>;
     async fn press_key(&self, device_id: &str, key: DeviceKey) -> anyhow::Result<()>;
     async fn app_control(
         &self,
@@ -215,8 +225,13 @@ impl DynDeviceDriver for android::AndroidDriver {
         DeviceDriver::input_text(self, device_id, text, submit).await
     }
 
-    async fn swipe(&self, device_id: &str, direction: SwipeDirection) -> anyhow::Result<()> {
-        DeviceDriver::swipe(self, device_id, direction).await
+    async fn swipe(
+        &self,
+        device_id: &str,
+        direction: SwipeDirection,
+        duration_ms: u64,
+    ) -> anyhow::Result<()> {
+        DeviceDriver::swipe(self, device_id, direction, duration_ms).await
     }
 
     async fn press_key(&self, device_id: &str, key: DeviceKey) -> anyhow::Result<()> {
@@ -277,8 +292,13 @@ impl DynDeviceDriver for ios::IosDriver {
         DeviceDriver::input_text(self, device_id, text, submit).await
     }
 
-    async fn swipe(&self, device_id: &str, direction: SwipeDirection) -> anyhow::Result<()> {
-        DeviceDriver::swipe(self, device_id, direction).await
+    async fn swipe(
+        &self,
+        device_id: &str,
+        direction: SwipeDirection,
+        duration_ms: u64,
+    ) -> anyhow::Result<()> {
+        DeviceDriver::swipe(self, device_id, direction, duration_ms).await
     }
 
     async fn press_key(&self, device_id: &str, key: DeviceKey) -> anyhow::Result<()> {
@@ -572,7 +592,12 @@ mod tests {
             unimplemented!()
         }
 
-        async fn swipe(&self, _device_id: &str, _direction: SwipeDirection) -> anyhow::Result<()> {
+        async fn swipe(
+            &self,
+            _device_id: &str,
+            _direction: SwipeDirection,
+            _duration_ms: u64,
+        ) -> anyhow::Result<()> {
             unimplemented!()
         }
 
