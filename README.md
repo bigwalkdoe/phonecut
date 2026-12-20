@@ -29,7 +29,7 @@
 
 Instead of burning tokens and seconds on raw screenshot loops, `phonecut` dumps native accessibility trees (`uiautomator` on Android, `idb` on iOS), slices away ~85% of layout bloat, assigns deterministic numeric `[ref_id]` aliases to interactive elements, and executes sub-second actions via MCP `stdio` tools or direct CLI commands.
 
-The MCP server exposes 12 tools:
+The MCP server exposes 13 tools:
 
 | Tool | Description |
 | :--- | :--- |
@@ -43,6 +43,7 @@ The MCP server exposes 12 tools:
 | `mobile_swipe_or_key` | Performs directional swipes (`up`, `down`, `left`, `right`) or hardware keys (`back`, `home`, `enter`). |
 | `mobile_scroll_to` | Swipes until a `text` or `resource_id` appears, bounded by `max_swipes` (default 5, max 15). |
 | `mobile_wait_for` | Waits until a text substring or `resource_id` appears/disappears, bounded by `timeout_ms` (default 5000, max 30000). |
+| `mobile_batch_actions` | Runs up to 10 ordered actions with per-step settle, destructive-tap guardrails, dry-run, and a consolidated final tree/diff. |
 
 ## ✦ Feature map
 
@@ -57,6 +58,7 @@ The MCP server exposes 12 tools:
 | **Shell** | rustyline based shell with persistent history and command name tab completion; MSRV CI job; gitleaks secret scanning. |
 | **Tree Diff & Action Follow-ups** | `phonecut tree --diff` / `mobile_get_ui_tree` with `diff_only` return only nodes changed since the last per-device snapshot (full-tree fallback on missing snapshots or >70% changes); `tap`/`type`/`swipe`/`key` accept `--tree` / `return_tree` to append a fresh tree after the action and `--settle-ms` to tune the wait (default 350, clamped 0..=5000). |
 | **Deterministic Waits** | `phonecut wait-for` / `mobile_wait_for` poll pruned trees until a text substring or resource id appears/disappears, with bounded timeouts and structured timeout diagnostics (foreground + final tree). |
+| **Batches & Guardrails** | `phonecut batch` / `mobile_batch_actions` run up to 10 ordered actions with per-step settle, abort on first failure, and one final tree/diff. Destructive taps (config `confirm_keywords`, default `pay`/`purchase`/`delete`/`transfer`/`send`, and optional `confirm_resource_ids` globs) are blocked with target details; `--dry-run` previews without touching the device and `confirm` bypasses a block deliberately. |
 
 ## 📊 Measured token efficiency
 

@@ -237,6 +237,7 @@ async fn serve_stdio_end_to_end_with_fake_adb_and_simctl() {
     names.sort();
     let mut expected = vec![
         "mobile_app_control",
+        "mobile_batch_actions",
         "mobile_capture_frames",
         "mobile_get_logs",
         "mobile_get_ui_tree",
@@ -439,4 +440,72 @@ fn cli_tree_then_tap_with_tree_flags() {
 
     let log = std::fs::read_to_string(_dir.path().join("adb.log")).expect("adb.log");
     assert!(log.contains("input tap 200 150"), "{log}");
+}
+
+#[test]
+fn cli_batch_executes_and_dry_runs() {
+    let (_dir, bin_dir, config_path) = make_fixture();
+    let cache_path = _dir.path().join("refs.json");
+    let run_output = |args: &[&str]| {
+        let envs = [
+            ("PHONECUT_CONFIG", config_path.display().to_string()),
+            ("PHONECUT_CACHE_PATH", cache_path.display().to_string()),
+            ("HOME", _dir.path().display().to_string()),
+            ("PATH", prepend_path(&bin_dir)),
+        ];
+        std::process::Command::new(env!("CARGO_BIN_EXE_phonecut"))
+            .args(args)
+            .envs(envs)
+            .output()
+            .expect("run phonecut")
+    };
+
+    let steps_path = _dir.path().join("steps.json");
+    std::fs::write(
+        &steps_path,
+        r#"{"steps":[
+            {"action":"tap","ref_id":1},
+            {"action":"wait_for","text":"Save","timeout_ms":1000,"poll_interval_ms":0}
+        ]}"#,
+    )
+    .unwrap();
+    let steps_arg = steps_path.display().to_string();
+
+    let completed = run_output(&[
+        "batch",
+        "--device",
+        "emulator-5554",
+        "--steps-json",
+        &steps_arg,
+        "--settle-ms",
+        "0",
+    ]);
+    assert!(
+        completed.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&completed.stderr)
+    );
+    let completed = String::from_utf8_lossy(&completed.stdout).to_string();
+    assert!(completed.contains("Batch completed: 2/2"), "{completed}");
+    assert!(completed.contains("Final tree:"), "{completed}");
+    assert!(completed.contains("Save"), "{completed}");
+
+    let dry = run_output(&[
+        "batch",
+        "--device",
+        "emulator-5554",
+        "--steps-json",
+        &steps_arg,
+        "--dry-run",
+        "--settle-ms",
+        "0",
+    ]);
+    assert!(
+        dry.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&dry.stderr)
+    );
+    let dry = String::from_utf8_lossy(&dry.stdout).to_string();
+    assert!(dry.contains("Dry run: 2 step(s) planned"), "{dry}");
+    assert!(dry.contains("wait_for text \"Save\""), "{dry}");
 }

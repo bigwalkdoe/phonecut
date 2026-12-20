@@ -205,8 +205,8 @@ An explicit `device_id` is passed through to the backend selected by ID shape (3
 
 ---
 
-## 5. Exact MCP Tools Specification (12 Tools)
-Both the MCP server (`tools/call`) and CLI subcommands delegate to a unified `ToolExecutor` struct. Any state-mutating action (`tap`, `input_text`, `swipe_or_key`, `app_control`) sleeps `config.settle_ms` (default `200ms`) after execution before returning; `mobile_tap`, `mobile_input_text`, and `mobile_swipe_or_key` also accept a per-action `settle_ms` (default `350ms`, clamped `0..=5000`) that overrides that delay. `device_id` is optional on every tool and auto-resolved via `DriverManager`.
+## 5. Exact MCP Tools Specification (13 Tools)
+Both the MCP server (`tools/call`) and CLI subcommands delegate to a unified `ToolExecutor` struct. Any state-mutating action (`tap`, `input_text`, `swipe_or_key`, `app_control`) sleeps `config.settle_ms` (default `400ms`) after execution before returning; `mobile_tap`, `mobile_input_text`, and `mobile_swipe_or_key` also accept a per-action `settle_ms` (default `350ms`, clamped `0..=5000`) that overrides that delay. `device_id` is optional on every tool and auto-resolved via `DriverManager`. Batches may be previewed with `dry_run` and can block destructive taps using `confirm_keywords` (default `pay`, `purchase`, `delete`, `transfer`, `send`) and `confirm_resource_ids` globs from config.
 
 ### Tool 1: `mobile_list_devices`
 * **Description:** `List all connected Android devices/emulators and booted iOS Simulators.`
@@ -333,6 +333,24 @@ Both the MCP server (`tools/call`) and CLI subcommands delegate to a unified `To
   * `poll_interval_ms`: `u64` (optional, default `250`, clamped `0..=60000`)
   * `return_tree`: `bool` (optional, default `true`)
 * **Behavior:** Polls the pruned UI tree (including non-interactive nodes) at the poll interval, refreshing refs each time. On success returns `Found/Gone <query> after <elapsed>ms.` followed by the pruned tree when `return_tree` is true. On timeout returns a tool error containing `Timeout: ...`, the foreground package/activity, elapsed time, and the final pruned tree. CLI: `phonecut wait-for --text "Save" [--state gone] [--timeout-ms 5000] [--poll-interval-ms 250] [--no-tree]`.
+
+### Tool 13: `mobile_batch_actions`
+* **Description:** `Run up to 10 ordered actions, aborting on failure, with optional dry-run and destructive-action guardrails.`
+* **Parameters:**
+  * `device_id`: `string?` (auto-resolved when omitted)
+  * `steps`: array of 1..=10 step objects. Each step has an `action` tag:
+    * `tap`: `ref_id?` or `x` + `y`, `long_press?`, `settle_ms?`
+    * `input_text`: `text` (required), `ref_id?` or `x` + `y`, `submit?`, `settle_ms?`
+    * `swipe_or_key`: exactly one of `direction` (`up`/`down`/`left`/`right`) or `key` (`back`/`home`/`enter`), `settle_ms?`
+    * `wait_for`: exactly one of `text` or `resource_id`, `state?`, `timeout_ms?`, `poll_interval_ms?`
+    * Every step's `settle_ms` overrides the batch-level `settle_ms` (default `350`, clamped `0..=5000`) for non-wait steps.
+  * `settle_ms`: `u64?` (batch default for non-wait steps, default `350`, clamped `0..=5000`)
+  * `dry_run`: `bool?` (default: config `dry_run`, else `false`). Previews steps without touching the device and reports planned/blocked steps.
+  * `confirm`: `bool?` (default `false`) — execute even when a destructive-action rule would block a tap.
+  * `return_tree`: `bool?` (default `true`) — include the final pruned tree.
+  * `return_diff`: `bool?` (default `true`) — include a diff against the pre-batch tree.
+* **Guardrails:** Before a ref-based tap, the target node is inspected. A block is raised when its `text` or `content_desc` contains a case-insensitive `confirm_keywords` substring, or its `resource_id` matches a configured `confirm_resource_ids` glob. A blocked step reports the rule and the target's ref, class, text, content-desc, resource id, and bounds. Coordinate taps cannot be inspected and are allowed. Set `confirm_keywords: []` in config to disable keyword blocking.
+* **Behavior:** Validates all steps before execution, refreshes refs before every ref-based step, and executes steps in order. On success returns `Batch completed: N/N steps in <elapsed>.`, concise per-step summaries, the final pruned tree, and the diff. On failure returns a tool error containing `Batch aborted at step I/N: <error>`, the latest tree, and the diff; later steps are not executed. CLI: `phonecut batch --steps-json steps.json [--step '{"action":"tap","ref_id":1}'] [--device ID] [--settle-ms 350] [--dry-run] [--no-dry-run] [--confirm] [--no-tree] [--no-diff]`.
 
 ---
 
