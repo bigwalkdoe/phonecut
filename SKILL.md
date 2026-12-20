@@ -16,6 +16,20 @@ Token-efficient mobile control for AI agents. Two ways in:
 - You are debugging a mobile app and need the real UI hierarchy or logcat.
 - You need a screenshot of an actual device.
 
+Don't use it for emulator-free UI review of a web app - use a browser tool for that.
+
+## Quick start
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/bigwalkdoe/phonecut/main/install.sh | sh   # or: brew install bigwalkdoe/tap/phonecut / cargo install phonecut
+phonecut doctor      # verifies adb/simctl/idb, device authorization, and config
+phonecut install     # wires the MCP server into your agent automatically
+```
+
+- Prerequisites: Android needs `adb` on `PATH` plus USB/Wireless debugging; iOS Simulator (macOS) needs `xcrun simctl` and `idb`.
+- Config: `phonecut config show` / `phonecut config validate`.
+- Guardrail: `PHONECUT_DENY_PACKAGES` blocks settings, wallet and banking apps.
+
 ## The optimal loop
 
 1. **Find the device** - `phonecut devices` (skip when exactly one is connected; commands auto-resolve it).
@@ -50,8 +64,17 @@ Token-efficient mobile control for AI agents. Two ways in:
 | Frame burst | `phonecut frames --seconds 2 -o dir/` | `mobile_capture_frames` |
 | App control | `phonecut app launch <pkg>` | `mobile_app_control` |
 | Stay awake | `phonecut app stay-awake on` | `mobile_stay_awake` |
-| Telemetry | `phonecut stats [--json]` | — |
-| Environment check | `phonecut doctor [--json]` | — |
+| Telemetry | `phonecut stats [--json]` | - |
+| Environment check | `phonecut doctor [--json]` | - |
+
+## Troubleshooting
+
+- **Device shows `unauthorized`** - the RSA prompt was not accepted; ask the user to enable USB debugging and accept it, then re-run `phonecut devices`.
+- **`adb` not found** - install Android platform-tools and put `adb` on `PATH`; `phonecut doctor` names what is missing.
+- **iOS tools missing** - install Xcode Command Line Tools plus `idb` (`brew install idb-companion && pipx install fb-idb`).
+- **A tap is blocked as destructive** - the target matched `confirm_keywords` (pay/purchase/delete/...); inspect the target details and only use `confirm` deliberately.
+- **Refs rejected or point at the wrong element** - the tree is stale; re-dump with `phonecut tree` before acting.
+- **Config errors** - run `phonecut config validate` and fix what it reports.
 
 ## For other agents
 
