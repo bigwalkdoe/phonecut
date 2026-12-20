@@ -362,6 +362,132 @@ pub fn is_ios_device(device_id: &str) -> bool {
     true
 }
 
+/// Guidance shown when no device is ready. Shared by CLI and MCP so the
+/// onboarding cannot drift between surfaces.
+#[derive(Debug, Clone, Serialize)]
+pub struct Onboarding {
+    pub summary: String,
+    pub steps: Vec<String>,
+}
+
+/// Error from resolving a target, carrying structured onboarding when the
+/// problem is "no ready device" rather than ambiguity.
+#[derive(Debug)]
+pub struct ResolutionError {
+    pub message: String,
+    pub onboarding: Option<Onboarding>,
+}
+
+impl ResolutionError {
+    /// Full text for MCP/CLI stderr: summary, numbered steps, doctor hint.
+    pub fn text(&self) -> String {
+        match &self.onboarding {
+            Some(onboarding) => format!(
+                "{}\n{}\nRun 'phonecut doctor' to check your setup.",
+                onboarding.summary,
+                onboarding
+                    .steps
+                    .iter()
+                    .enumerate()
+                    .map(|(index, step)| format!("{}. {step}", index + 1))
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+            ),
+            None => self.message.clone(),
+        }
+    }
+}
+
+fn is_ready(device: &DeviceInfo) -> bool {
+    !(device.platform == Platform::Android
+        && matches!(
+            device.state.to_ascii_lowercase().as_str(),
+            "unauthorized" | "offline" | "no permissions"
+        ))
+}
+
+fn is_network_device(device: &DeviceInfo) -> bool {
+    device.device_id.contains(':')
+}
+
+/// Onboarding for zero devices or devices that exist but are not ready.
+/// Returns `None` when at least one device is ready.
+pub fn discovery_onboarding(devices: &[DeviceInfo]) -> Option<Onboarding> {
+    if devices.iter().any(is_ready) {
+        return None;
+    }
+    let not_ready: Vec<String> = devices
+        .iter()
+        .map(|d| format!("{} ({})", d.device_id, d.state))
+        .collect();
+    let summary = if not_ready.is_empty() {
+        "No Android devices or booted iOS simulators found.".to_string()
+    } else {
+        format!(
+            "Connected device(s) are not ready: {}.",
+            not_ready.join(", ")
+        )
+    };
+    Some(Onboarding {
+        summary,
+        steps: vec![
+            "Internet debugging (recommended): on the phone open Settings > System > Developer options > Wireless debugging, tap Pair device with pairing code, then on this machine run adb pair <ip>:<pairing_port> with the shown code and adb connect <ip>:<debugging_port>.".to_string(),
+            "USB debugging: on the phone enable Developer options > USB debugging, connect the cable, and accept the RSA fingerprint prompt; run adb reconnect (or replug the cable).".to_string(),
+        ],
+    })
+}
+
+/// Pure resolution: explicit id wins; otherwise prefer ready network
+/// (`ip:port`) devices, then USB devices; error on zero or ambiguity.
+pub fn resolve_devices(
+    devices: Vec<DeviceInfo>,
+    explicit: Option<&str>,
+) -> Result<String, ResolutionError> {
+    if let Some(device_id) = explicit {
+        return Ok(device_id.to_string());
+    }
+    let onboarding = discovery_onboarding(&devices);
+    let (ready, _not_ready): (Vec<&DeviceInfo>, Vec<&DeviceInfo>) =
+        devices.iter().partition(|d| is_ready(*d));
+    let network: Vec<&DeviceInfo> = ready
+        .iter()
+        .copied()
+        .filter(|d| is_network_device(d))
+        .collect();
+    let usb: Vec<&DeviceInfo> = ready
+        .iter()
+        .copied()
+        .filter(|d| !is_network_device(d))
+        .collect();
+    let has_network = !network.is_empty();
+    let pool = if has_network { network } else { usb };
+    match pool.len() {
+        0 => Err(ResolutionError {
+            message: onboarding
+                .as_ref()
+                .map(|o| o.summary.clone())
+                .unwrap_or_else(|| "No ready device.".to_string()),
+            onboarding,
+        }),
+        1 => Ok(pool[0].device_id.clone()),
+        _ => {
+            let ids: Vec<&str> = pool.iter().map(|d| d.device_id.as_str()).collect();
+            let label = if has_network {
+                "network devices"
+            } else {
+                "devices/simulators"
+            };
+            Err(ResolutionError {
+                message: format!(
+                    "Multiple {label} are connected: {}. Specify device_id with one of these ids.",
+                    ids.join(", ")
+                ),
+                onboarding: None,
+            })
+        }
+    }
+}
+
 /// Dispatches calls to the Android or iOS backend and resolves an optional
 /// `device_id` to exactly one connected target.
 pub struct DriverManager {
@@ -390,58 +516,42 @@ impl DriverManager {
         }
     }
 
+    /// Discover devices from both backends, tolerating one backend failing.
+    pub(crate) async fn discover_devices(&self) -> Vec<DeviceInfo> {
+        let (android, ios) = tokio::join!(self.android.list_devices(), self.ios.list_devices());
+        let mut devices = Vec::new();
+        match android {
+            Ok(mut found) => devices.append(&mut found),
+            Err(err) => tracing::warn!("android device discovery failed: {err:#}"),
+        }
+        match ios {
+            Ok(mut found) => devices.append(&mut found),
+            Err(err) => tracing::warn!("ios device discovery failed: {err:#}"),
+        }
+        devices
+    }
+
+    /// Resolve with structured onboarding for the CLI.
+    ///
+    /// An explicit `device_id` short-circuits discovery so callers cannot be
+    /// affected by unrelated devices; without one, both backends are queried.
+    pub async fn resolve_detail(&self, device_id: Option<&str>) -> Result<String, ResolutionError> {
+        match device_id {
+            Some(device_id) => Ok(device_id.to_string()),
+            None => resolve_devices(self.discover_devices().await, None),
+        }
+    }
+
     /// Resolve an optional `device_id` to a concrete target.
     ///
-    /// When `device_id` is `None`, both backends are queried: zero connected
-    /// devices returns a "run phonecut doctor" error, and more than one returns
-    /// an error listing the available ids so the caller can disambiguate.
+    /// When `device_id` is `None`, both backends are queried. Without a ready
+    /// device the error includes onboarding for wireless or USB debugging; with
+    /// several ready network devices it lists the ids so the caller can
+    /// disambiguate.
     pub async fn resolve(&self, device_id: Option<&str>) -> anyhow::Result<String> {
-        let Some(device_id) = device_id else {
-            let (android, ios) = tokio::join!(self.android.list_devices(), self.ios.list_devices());
-            let mut devices = Vec::new();
-            match android {
-                Ok(mut found) => devices.append(&mut found),
-                Err(err) => tracing::warn!("android device discovery failed: {err:#}"),
-            }
-            match ios {
-                Ok(mut found) => devices.append(&mut found),
-                Err(err) => tracing::warn!("ios device discovery failed: {err:#}"),
-            }
-            // adb lists devices it cannot drive yet (e.g. USB debugging off or
-            // the RSA prompt not accepted); report them with a useful hint
-            // instead of handing their ids to later adb calls.
-            let (not_ready, mut ready): (Vec<_>, Vec<_>) = devices.into_iter().partition(|d| {
-                d.platform == Platform::Android
-                    && matches!(
-                        d.state.to_ascii_lowercase().as_str(),
-                        "unauthorized" | "offline" | "no permissions"
-                    )
-            });
-            if ready.is_empty() && !not_ready.is_empty() {
-                let described: Vec<String> = not_ready
-                    .iter()
-                    .map(|d| format!("{} ({})", d.device_id, d.state))
-                    .collect();
-                anyhow::bail!(
-                    "Android device(s) connected but not ready: {}. Enable USB debugging in developer options and accept the RSA prompt on the phone (or run 'phonecut doctor').",
-                    described.join(", ")
-                );
-            }
-            return match ready.len() {
-                0 => anyhow::bail!(
-                    "No active Android devices or booted iOS Simulators found. If your phone is connected via USB, enable USB debugging in developer options and accept the RSA prompt. Run 'phonecut doctor' to check your setup."
-                ),
-                1 => Ok(ready.remove(0).device_id),
-                _ => {
-                    let ids: Vec<&str> = ready.iter().map(|d| d.device_id.as_str()).collect();
-                    anyhow::bail!(
-                        "Multiple devices/simulators are connected: {}. Specify device_id with one of these ids.",
-                        ids.join(", ")
-                    );
-                }
-            };
-        };
-        Ok(device_id.to_string())
+        self.resolve_detail(device_id)
+            .await
+            .map_err(|err| anyhow::anyhow!(err.text()))
     }
 }
 
@@ -481,7 +591,7 @@ pub(crate) fn write_executable_script(
 
 #[cfg(test)]
 mod tests {
-    use super::Rect;
+    use super::{discovery_onboarding, resolve_devices, Rect};
 
     #[test]
     fn rect_width_and_height_derive_from_bounds() {
@@ -661,5 +771,129 @@ mod tests {
         use std::sync::Arc;
         let _a: Arc<dyn DynDeviceDriver> = Arc::new(super::android::AndroidDriver::new());
         let _i: Arc<dyn DynDeviceDriver> = Arc::new(super::ios::IosDriver::new());
+    }
+
+    fn test_device(platform: Platform, id: &str, state: &str) -> DeviceInfo {
+        DeviceInfo {
+            device_id: id.to_string(),
+            platform,
+            name: id.to_string(),
+            state: state.to_string(),
+            os_version: "16".to_string(),
+        }
+    }
+
+    #[test]
+    fn resolve_reports_onboarding_when_no_device() {
+        let err = resolve_devices(vec![], None).unwrap_err();
+        let onboarding = err.onboarding.as_ref().expect("onboarding");
+        assert!(onboarding.summary.contains("No Android devices"));
+        assert!(onboarding
+            .steps
+            .iter()
+            .any(|s| s.contains("Wireless debugging")));
+        assert!(onboarding.steps.iter().any(|s| s.contains("USB debugging")));
+        assert!(err.text().contains("phonecut doctor"));
+    }
+
+    #[test]
+    fn resolve_reports_onboarding_for_not_ready_device() {
+        let err = resolve_devices(
+            vec![test_device(
+                Platform::Android,
+                "192.168.18.15:5555",
+                "unauthorized",
+            )],
+            None,
+        )
+        .unwrap_err();
+        let onboarding = err.onboarding.expect("onboarding");
+        assert!(onboarding.summary.contains("192.168.18.15:5555"));
+        assert!(onboarding.summary.contains("unauthorized"));
+    }
+
+    #[test]
+    fn resolve_returns_none_onboarding_when_ready() {
+        assert!(
+            discovery_onboarding(&[test_device(Platform::Android, "emulator-5554", "device")])
+                .is_none()
+        );
+        assert!(resolve_devices(
+            vec![test_device(Platform::Android, "emulator-5554", "device")],
+            None
+        )
+        .is_ok());
+    }
+
+    #[test]
+    fn resolve_prefers_network_device() {
+        let devices = vec![
+            test_device(Platform::Android, "emulator-5554", "device"),
+            test_device(Platform::Android, "192.168.18.15:5555", "device"),
+        ];
+        assert_eq!(
+            resolve_devices(devices, None).unwrap(),
+            "192.168.18.15:5555"
+        );
+    }
+
+    #[test]
+    fn resolve_errors_on_multiple_network_devices() {
+        let devices = vec![
+            test_device(Platform::Android, "192.168.18.15:5555", "device"),
+            test_device(Platform::Android, "192.168.18.52:5555", "device"),
+        ];
+        let err = resolve_devices(devices, None).unwrap_err();
+        assert!(err.message.contains("Multiple network devices"));
+        assert!(err.message.contains("192.168.18.15:5555"));
+        assert!(err.message.contains("192.168.18.52:5555"));
+        assert!(err.onboarding.is_none());
+    }
+
+    #[test]
+    fn resolve_resolves_single_usb_device() {
+        assert_eq!(
+            resolve_devices(
+                vec![test_device(Platform::Android, "emulator-5554", "device")],
+                None
+            )
+            .unwrap(),
+            "emulator-5554"
+        );
+    }
+
+    #[test]
+    fn resolve_keeps_multiple_usb_error() {
+        let devices = vec![
+            test_device(Platform::Android, "emulator-5554", "device"),
+            test_device(Platform::Android, "emulator-5556", "device"),
+        ];
+        let err = resolve_devices(devices, None).unwrap_err();
+        assert!(err
+            .message
+            .contains("Multiple devices/simulators are connected"));
+        assert!(err.onboarding.is_none());
+    }
+
+    #[test]
+    fn resolve_respects_explicit_device() {
+        assert_eq!(
+            resolve_devices(vec![], Some("192.168.18.15:5555")).unwrap(),
+            "192.168.18.15:5555"
+        );
+    }
+
+    #[test]
+    fn discovery_onboarding_covers_zero_and_not_ready() {
+        assert!(discovery_onboarding(&[]).is_some());
+        assert!(
+            discovery_onboarding(&[test_device(Platform::Android, "x:5555", "offline")]).is_some()
+        );
+        assert!(discovery_onboarding(&[test_device(
+            Platform::Ios,
+            "00000000-0000-0000-0000-000000000001",
+            "booted"
+        )])
+        .is_none());
     }
 }

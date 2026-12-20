@@ -2069,7 +2069,8 @@ mod tests {
             .expect("result");
         assert!(result.is_error);
         let text = result.content[0].text();
-        assert!(text.contains("No active Android devices or booted iOS Simulators found"));
+        assert!(text.contains("No Android devices or booted iOS simulators found"));
+        assert!(text.contains("Wireless debugging"));
         assert!(text.contains("phonecut doctor"));
         assert!(
             text.contains("USB debugging"),
