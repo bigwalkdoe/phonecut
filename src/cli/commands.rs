@@ -129,25 +129,67 @@ pub async fn cmd_completions(shell: Shell) -> Result<()> {
     Ok(())
 }
 
-pub async fn cmd_swipe(device: Option<&str>, direction: SwipeDir, json: bool) -> Result<()> {
+pub async fn cmd_swipe(
+    device: Option<&str>,
+    direction: SwipeDir,
+    tree: bool,
+    settle_ms: Option<u64>,
+    json: bool,
+) -> Result<()> {
     let tools = ToolExecutor::new(Config::from_env()?);
     let device = resolved_device(&tools, device, json).await?;
-    let result = call_tool(
-        &tools,
-        "mobile_swipe_or_key",
+    let args = with_action_flags(
         json!({"device_id": device, "direction": direction.as_arg()}),
-    )
-    .await?;
+        tree,
+        settle_ms,
+    );
+    let result = call_tool(&tools, "mobile_swipe_or_key", args).await?;
     emit_result(&result, json)
 }
 
-pub async fn cmd_key(device: Option<&str>, key: KeyName, json: bool) -> Result<()> {
+pub async fn cmd_key(
+    device: Option<&str>,
+    key: KeyName,
+    tree: bool,
+    settle_ms: Option<u64>,
+    json: bool,
+) -> Result<()> {
+    let tools = ToolExecutor::new(Config::from_env()?);
+    let device = resolved_device(&tools, device, json).await?;
+    let args = with_action_flags(
+        json!({"device_id": device, "key": key.as_arg()}),
+        tree,
+        settle_ms,
+    );
+    let result = call_tool(&tools, "mobile_swipe_or_key", args).await?;
+    emit_result(&result, json)
+}
+
+pub async fn cmd_scroll_to(
+    device: Option<&str>,
+    text: Option<String>,
+    resource_id: Option<String>,
+    direction: SwipeDir,
+    max_swipes: u32,
+    settle_ms: Option<u64>,
+    json: bool,
+) -> Result<()> {
+    if text.is_none() == resource_id.is_none() {
+        return fail_json(json, "provide exactly one of --text or --resource-id");
+    }
     let tools = ToolExecutor::new(Config::from_env()?);
     let device = resolved_device(&tools, device, json).await?;
     let result = call_tool(
         &tools,
-        "mobile_swipe_or_key",
-        json!({"device_id": device, "key": key.as_arg()}),
+        "mobile_scroll_to",
+        json!({
+            "device_id": device,
+            "text": text,
+            "resource_id": resource_id,
+            "direction": direction.as_arg(),
+            "max_swipes": max_swipes.clamp(0, 15),
+            "settle_ms": settle_ms,
+        }),
     )
     .await?;
     emit_result(&result, json)
@@ -231,13 +273,18 @@ pub async fn cmd_tree(
     include_non_interactive: bool,
     json: bool,
     show_refs: bool,
+    diff: bool,
 ) -> Result<()> {
-    let tools = ToolExecutor::new(Config::from_env()?);
+    let tools = ToolExecutor::with_snapshot_path(Config::from_env()?, refs::snapshot_path()?);
     let device = resolved_device(&tools, device, json).await?;
     let result = call_tool(
         &tools,
         "mobile_get_ui_tree",
-        json!({"device_id": device, "include_non_interactive": include_non_interactive}),
+        json!({
+            "device_id": device,
+            "include_non_interactive": include_non_interactive,
+            "diff_only": diff,
+        }),
     )
     .await?;
     if json {
@@ -281,35 +328,11 @@ pub async fn cmd_tree(
     refs::save_store(&path, &store)
 }
 
-pub async fn cmd_tap(device: Option<&str>, ref_id: u32, json: bool) -> Result<()> {
-    let tools = ToolExecutor::new(Config::from_env()?);
-    let device = resolved_device(&tools, device, json).await?;
-    let path = refs::cache_path()?;
-    let store = refs::load_store(&path)?;
-    let refs = match refs::store_to_refs(&device, &store) {
-        Some(refs) if !refs.is_empty() => refs,
-        _ => {
-            return fail_json(
-                json,
-                &format!("no cached refs for {device}; run `phonecut tree` first"),
-            )
-        }
-    };
-    tools.load_refs(&device, &refs);
-    let result = call_tool(
-        &tools,
-        "mobile_tap",
-        json!({"device_id": device, "ref_id": ref_id}),
-    )
-    .await?;
-    emit_result(&result, json)
-}
-
-pub async fn cmd_type(
+pub async fn cmd_tap(
     device: Option<&str>,
     ref_id: u32,
-    text: &str,
-    submit: bool,
+    tree: bool,
+    settle_ms: Option<u64>,
     json: bool,
 ) -> Result<()> {
     let tools = ToolExecutor::new(Config::from_env()?);
@@ -326,12 +349,44 @@ pub async fn cmd_type(
         }
     };
     tools.load_refs(&device, &refs);
-    let result = call_tool(
-        &tools,
-        "mobile_input_text",
+    let args = with_action_flags(
+        json!({"device_id": device, "ref_id": ref_id}),
+        tree,
+        settle_ms,
+    );
+    let result = call_tool(&tools, "mobile_tap", args).await?;
+    emit_result(&result, json)
+}
+
+pub async fn cmd_type(
+    device: Option<&str>,
+    ref_id: u32,
+    text: &str,
+    submit: bool,
+    tree: bool,
+    settle_ms: Option<u64>,
+    json: bool,
+) -> Result<()> {
+    let tools = ToolExecutor::new(Config::from_env()?);
+    let device = resolved_device(&tools, device, json).await?;
+    let path = refs::cache_path()?;
+    let store = refs::load_store(&path)?;
+    let refs = match refs::store_to_refs(&device, &store) {
+        Some(refs) if !refs.is_empty() => refs,
+        _ => {
+            return fail_json(
+                json,
+                &format!("no cached refs for {device}; run `phonecut tree` first"),
+            )
+        }
+    };
+    tools.load_refs(&device, &refs);
+    let args = with_action_flags(
         json!({"device_id": device, "ref_id": ref_id, "text": text, "submit": submit}),
-    )
-    .await?;
+        tree,
+        settle_ms,
+    );
+    let result = call_tool(&tools, "mobile_input_text", args).await?;
     emit_result(&result, json)
 }
 
@@ -487,6 +542,16 @@ pub async fn cmd_logs(
     )
     .await?;
     emit_result(&result, json)
+}
+
+fn with_action_flags(mut args: Value, tree: bool, settle_ms: Option<u64>) -> Value {
+    if tree {
+        args["return_tree"] = json!(true);
+    }
+    if let Some(ms) = settle_ms {
+        args["settle_ms"] = json!(ms);
+    }
+    args
 }
 
 async fn call_tool(tools: &ToolExecutor, name: &str, args: Value) -> Result<ToolResult> {

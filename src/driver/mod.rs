@@ -53,7 +53,7 @@ impl Rect {
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct RawUiNode {
     pub class_name: String,
     pub resource_id: Option<String>,

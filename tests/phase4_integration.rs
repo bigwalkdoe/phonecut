@@ -243,6 +243,7 @@ async fn serve_stdio_end_to_end_with_fake_adb_and_simctl() {
         "mobile_input_text",
         "mobile_list_devices",
         "mobile_screenshot",
+        "mobile_scroll_to",
         "mobile_stay_awake",
         "mobile_swipe_or_key",
         "mobile_tap",
@@ -318,4 +319,86 @@ async fn serve_stdio_end_to_end_with_fake_adb_and_simctl() {
         !adb_log_text.contains("monkey -p com.denied"),
         "denied target must not be launched: {adb_log_text}"
     );
+}
+
+#[test]
+fn cli_tree_then_tap_with_tree_flags() {
+    let (_dir, bin_dir, config_path) = make_fixture();
+    let cache_path = _dir.path().join("refs.json");
+    let run = |args: &[&str]| {
+        let envs = [
+            ("PHONECUT_CONFIG", config_path.display().to_string()),
+            ("PHONECUT_CACHE_PATH", cache_path.display().to_string()),
+            ("HOME", _dir.path().display().to_string()),
+            ("PATH", prepend_path(&bin_dir)),
+        ];
+        let output = std::process::Command::new(env!("CARGO_BIN_EXE_phonecut"))
+            .args(args)
+            .envs(envs)
+            .output()
+            .expect("run phonecut");
+        assert!(
+            output.status.success(),
+            "stderr: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        String::from_utf8_lossy(&output.stdout).to_string()
+    };
+
+    let tree = run(&["tree", "--device", "emulator-5554", "--json"]);
+    let tree_json: Value = serde_json::from_str(&tree).expect("tree json");
+    let tree_markdown = tree_json["markdown"].as_str().expect("tree markdown");
+    assert!(tree_markdown.contains("Save"), "{tree_markdown}");
+    assert!(tree_markdown.contains("Cancel"), "{tree_markdown}");
+
+    let tapped = run(&[
+        "tap",
+        "1",
+        "--device",
+        "emulator-5554",
+        "--tree",
+        "--settle-ms",
+        "0",
+    ]);
+    assert!(tapped.contains("Tapped at"), "{tapped}");
+    assert!(tapped.contains("android.widget.Button"), "{tapped}");
+    assert!(tapped.contains("Save"), "{tapped}");
+
+    let plain = run(&["tap", "1", "--device", "emulator-5554", "--settle-ms", "0"]);
+    assert!(plain.contains("Tapped at"), "{plain}");
+    assert!(
+        !plain.contains("android.widget.Button"),
+        "without --tree the action should not append a tree: {plain}"
+    );
+
+    let found = run(&[
+        "scroll-to",
+        "--device",
+        "emulator-5554",
+        "--text",
+        "Save",
+        "--max-swipes",
+        "0",
+        "--settle-ms",
+        "0",
+    ]);
+    assert!(found.contains("Found"), "{found}");
+    assert!(found.contains("Save"), "{found}");
+
+    let missing = run(&[
+        "scroll-to",
+        "--device",
+        "emulator-5554",
+        "--text",
+        "Missing",
+        "--max-swipes",
+        "1",
+        "--settle-ms",
+        "0",
+    ]);
+    assert!(missing.contains("NotFound"), "{missing}");
+    assert!(missing.contains("Missing"), "{missing}");
+
+    let log = std::fs::read_to_string(_dir.path().join("adb.log")).expect("adb.log");
+    assert!(log.contains("input tap 200 150"), "{log}");
 }

@@ -29,7 +29,7 @@
 
 Instead of burning tokens and seconds on raw screenshot loops, `phonecut` dumps native accessibility trees (`uiautomator` on Android, `idb` on iOS), slices away ~85% of layout bloat, assigns deterministic numeric `[ref_id]` aliases to interactive elements, and executes sub-second actions via MCP `stdio` tools or direct CLI commands.
 
-The MCP server exposes 8 tools:
+The MCP server exposes 11 tools:
 
 | Tool | Description |
 | :--- | :--- |
@@ -41,6 +41,7 @@ The MCP server exposes 8 tools:
 | `mobile_tap` | Taps (or long presses) a cached `[ref_id]` or explicit `(x, y)` coordinate. |
 | `mobile_input_text` | Focuses a `[ref_id]`, inputs escaped text, and optionally submits. |
 | `mobile_swipe_or_key` | Performs directional swipes (`up`, `down`, `left`, `right`) or hardware keys (`back`, `home`, `enter`). |
+| `mobile_scroll_to` | Swipes until a `text` or `resource_id` appears, bounded by `max_swipes` (default 5, max 15). |
 
 ## ✦ Feature map
 
@@ -53,6 +54,7 @@ The MCP server exposes 8 tools:
 | **Stay Awake** | Keeps the screen on while the device is powered (`phonecut app stay-awake on|off`, `mobile_stay_awake`) so long agent runs don't hit the lock screen. |
 | **Frame Capture** | Short screencap bursts as image sequences (`phonecut frames`, `mobile_capture_frames`) for video/images the UI tree can't express; assemble with ffmpeg. |
 | **Shell** | rustyline based shell with persistent history and command name tab completion; MSRV CI job; gitleaks secret scanning. |
+| **Tree Diff & Action Follow-ups** | `phonecut tree --diff` / `mobile_get_ui_tree` with `diff_only` return only nodes changed since the last per-device snapshot (full-tree fallback on missing snapshots or >70% changes); `tap`/`type`/`swipe`/`key` accept `--tree` / `return_tree` to append a fresh tree after the action and `--settle-ms` to tune the wait (default 350, clamped 0..=5000). |
 
 ## 📊 Measured token efficiency
 
@@ -79,7 +81,7 @@ their clickable parents, and every interactive element gets a stable `[ref_id]` 
 curl -fsSL https://raw.githubusercontent.com/bigwalkdoe/phonecut/main/install.sh | sh
 ```
 Installs the latest release binary to `~/.local/bin`. Override with
-`PHONECUT_INSTALL_DIR`, or pin a version with `PHONECUT_VERSION=v0.5.0`.
+`PHONECUT_INSTALL_DIR`, or pin a version with `PHONECUT_VERSION=v0.6.0`.
 
 Or with Homebrew:
 ```bash

@@ -304,15 +304,17 @@ impl Helper for ShellHelper {}
 async fn execute(cmd: &ShellCmd, device: Option<&str>) -> Result<()> {
     match cmd {
         ShellCmd::Devices => commands::cmd_devices(false).await,
-        ShellCmd::Tree { all } => commands::cmd_tree(device, *all, false, false).await,
-        ShellCmd::Tap { ref_id } => commands::cmd_tap(device, *ref_id, false).await,
+        ShellCmd::Tree { all } => commands::cmd_tree(device, *all, false, false, false).await,
+        ShellCmd::Tap { ref_id } => commands::cmd_tap(device, *ref_id, false, None, false).await,
         ShellCmd::Type {
             ref_id,
             text,
             submit,
-        } => commands::cmd_type(device, *ref_id, text, *submit, false).await,
-        ShellCmd::Swipe(direction) => commands::cmd_swipe(device, *direction, false).await,
-        ShellCmd::Key(key) => commands::cmd_key(device, *key, false).await,
+        } => commands::cmd_type(device, *ref_id, text, *submit, false, None, false).await,
+        ShellCmd::Swipe(direction) => {
+            commands::cmd_swipe(device, *direction, false, None, false).await
+        }
+        ShellCmd::Key(key) => commands::cmd_key(device, *key, false, None, false).await,
         ShellCmd::App(action) => commands::cmd_app(device, action.clone(), false).await,
         ShellCmd::Screenshot(path) => {
             commands::cmd_screenshot(device, path.clone(), 1024, true, false).await
