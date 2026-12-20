@@ -29,7 +29,8 @@
     }
     a { color: var(--accent); text-decoration: none; }
     a:hover { text-decoration: underline; }
-    .wrap { max-width: 1040px; margin: 0 auto; padding: 0 24px; }
+    .wrap { max-width: 1040px; margin: 0 auto; padding: 0 16px; }
+    @media (min-width: 1024px) { .wrap { padding: 0 24px; } }
     header {
       border-bottom: 1px solid var(--border);
       padding: 18px 0;
@@ -39,7 +40,7 @@
       backdrop-filter: blur(8px);
       z-index: 10;
     }
-    .nav { display: flex; justify-content: space-between; align-items: center; }
+    .nav { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; row-gap: 8px; }
     .brand { font-family: var(--mono); font-weight: 700; font-size: 1.1rem; color: var(--text); display: flex; align-items: center; gap: 10px; }
     .pill {
       font-family: var(--mono);
@@ -50,16 +51,18 @@
       color: var(--accent-2);
       border: 1px solid rgba(52, 211, 153, 0.35);
     }
-    .nav-links { display: flex; gap: 20px; font-size: 0.9rem; }
+    .nav-links { display: flex; gap: 20px; font-size: 0.9rem; flex-wrap: wrap; }
     .nav-links a { color: var(--muted); }
     .nav-links a:hover { color: var(--text); text-decoration: none; }
-    .hero { padding: 72px 0 56px; text-align: center; }
+    .hero { padding: 48px 0 40px; text-align: center; }
+    @media (min-width: 780px) { .hero { padding: 72px 0 56px; } }
     .hero h1 { font-size: clamp(2rem, 4vw, 3.1rem); line-height: 1.15; letter-spacing: -0.02em; margin-bottom: 18px; }
     .hero h1 span { color: var(--accent); }
     .hero p { max-width: 680px; margin: 0 auto 32px; color: var(--muted); font-size: 1.1rem; }
-    .cta-row { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; margin-bottom: 36px; }
+    .cta-row { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; margin-bottom: 28px; }
+    @media (min-width: 780px) { .cta-row { margin-bottom: 36px; } }
     .btn {
-      padding: 11px 20px;
+      padding: 9px 14px;
       border-radius: 8px;
       font-weight: 600;
       font-size: 0.95rem;
@@ -70,6 +73,7 @@
     }
     .btn-primary { background: var(--accent); color: #06101a; border-color: var(--accent); }
     .btn:hover { opacity: 0.92; text-decoration: none; }
+    @media (min-width: 780px) { .btn { padding: 11px 20px; } }
     .code-box {
       max-width: 680px;
       margin: 0 auto;
@@ -79,7 +83,7 @@
       overflow: hidden;
       text-align: left;
     }
-    .tabs { display: flex; border-bottom: 1px solid var(--border); background: var(--surface-2); }
+    .tabs { display: flex; border-bottom: 1px solid var(--border); background: var(--surface-2); overflow-x: auto; }
     .tab {
       padding: 9px 16px;
       font-family: var(--mono);
@@ -123,15 +127,18 @@
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 10px;
-      padding: 20px;
+      padding: 16px;
     }
+    @media (min-width: 780px) { .metric-card { padding: 20px; } }
     .metric-val { font-family: var(--mono); font-size: 1.75rem; font-weight: 700; color: var(--accent-2); }
     .metric-lbl { color: var(--muted); font-size: 0.88rem; margin-top: 4px; }
-    section { padding: 48px 0; border-top: 1px solid var(--border); }
-    h2 { font-size: 1.65rem; margin-bottom: 10px; letter-spacing: -0.01em; }
+    section { padding: 32px 0; border-top: 1px solid var(--border); }
+    @media (min-width: 780px) { section { padding: 48px 0; } }
+    h2 { font-size: 1.35rem; margin-bottom: 10px; letter-spacing: -0.01em; }
+    @media (min-width: 780px) { h2 { font-size: 1.65rem; } }
     .sub { color: var(--muted); margin-bottom: 28px; }
-    .split { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
-    @media (max-width: 780px) { .split { grid-template-columns: 1fr; } }
+    .split { display: grid; grid-template-columns: 1fr; gap: 18px; }
+    @media (min-width: 780px) { .split { grid-template-columns: 1fr 1fr; } }
     .panel {
       background: var(--surface);
       border: 1px solid var(--border);
@@ -146,6 +153,8 @@
       font-size: 0.82rem;
       display: flex;
       justify-content: space-between;
+      flex-wrap: wrap;
+      row-gap: 4px;
     }
     pre {
       padding: 14px;
@@ -160,8 +169,9 @@
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 10px;
-      padding: 22px;
+      padding: 18px;
     }
+    @media (min-width: 780px) { .card { padding: 22px; } }
     .card h3 { font-size: 1.05rem; margin-bottom: 8px; color: var(--text); }
     .card p { font-size: 0.92rem; color: var(--muted); }
     .stability-list { list-style: none; display: grid; gap: 10px; margin-top: 14px; }
