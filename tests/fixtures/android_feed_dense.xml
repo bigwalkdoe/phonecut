@@ -1,0 +1,285 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<hierarchy rotation="0">
+<node index="999" text="" resource-id="" class="android.widget.FrameLayout" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[0,0][1080,1920]">
+<node index="0" text="" resource-id="" class="android.widget.FrameLayout" package="com.example.app" content-desc="App bar" clickable="true" enabled="true" focused="false" checked="false" bounds="[0,0][1080,120]">
+<node index="1" text="Home" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,30][200,80]" />
+<node index="2" text="" resource-id="" class="android.widget.ImageButton" package="com.example.app" content-desc="Search" clickable="true" enabled="true" focused="false" checked="false" bounds="[980,30][1056,106]" />
+<node index="3" text="" resource-id="" class="android.widget.ImageButton" package="com.example.app" content-desc="Notifications" clickable="true" enabled="true" focused="false" checked="false" bounds="[880,30][956,106]" />
+</node>
+<node index="4" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[16,140][1064,290]">
+<node index="5" text="" resource-id="" class="android.widget.CardView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,148][1056,282]">
+<node index="6" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[32,156][1048,274]">
+<node index="7" text="Post title 0: something interesting happened today number 0" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[48,164][900,200]" />
+<node index="8" text="This is the body of post 0 with a rather long description to increase the raw token count and make pruning look effective." resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[48,204][1000,240]" />
+<node index="9" text="Like" resource-id="com.example:id/like_0" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[48,244][200,274]" />
+<node index="10" text="Comment" resource-id="com.example:id/comment_0" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[220,244][420,274]" />
+<node index="11" text="Share" resource-id="com.example:id/share_0" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[440,244][620,274]" />
+</node>
+</node>
+</node>
+<node index="12" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[16,300][1064,450]">
+<node index="13" text="" resource-id="" class="android.widget.CardView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,308][1056,442]">
+<node index="14" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[32,316][1048,434]">
+<node index="15" text="Post title 1: something interesting happened today number 1" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[48,324][900,360]" />
+<node index="16" text="This is the body of post 1 with a rather long description to increase the raw token count and make pruning look effective." resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[48,364][1000,400]" />
+<node index="17" text="Like" resource-id="com.example:id/like_1" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[48,404][200,434]" />
+<node index="18" text="Comment" resource-id="com.example:id/comment_1" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[220,404][420,434]" />
+<node index="19" text="Share" resource-id="com.example:id/share_1" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[440,404][620,434]" />
+</node>
+</node>
+</node>
+<node index="20" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[16,460][1064,610]">
+<node index="21" text="" resource-id="" class="android.widget.CardView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,468][1056,602]">
+<node index="22" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[32,476][1048,594]">
+<node index="23" text="Post title 2: something interesting happened today number 2" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[48,484][900,520]" />
+<node index="24" text="This is the body of post 2 with a rather long description to increase the raw token count and make pruning look effective." resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[48,524][1000,560]" />
+<node index="25" text="Like" resource-id="com.example:id/like_2" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[48,564][200,594]" />
+<node index="26" text="Comment" resource-id="com.example:id/comment_2" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[220,564][420,594]" />
+<node index="27" text="Share" resource-id="com.example:id/share_2" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[440,564][620,594]" />
+</node>
+</node>
+</node>
+<node index="28" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[16,620][1064,770]">
+<node index="29" text="" resource-id="" class="android.widget.CardView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,628][1056,762]">
+<node index="30" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[32,636][1048,754]">
+<node index="31" text="Post title 3: something interesting happened today number 3" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[48,644][900,680]" />
+<node index="32" text="This is the body of post 3 with a rather long description to increase the raw token count and make pruning look effective." resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[48,684][1000,720]" />
+<node index="33" text="Like" resource-id="com.example:id/like_3" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[48,724][200,754]" />
+<node index="34" text="Comment" resource-id="com.example:id/comment_3" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[220,724][420,754]" />
+<node index="35" text="Share" resource-id="com.example:id/share_3" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[440,724][620,754]" />
+</node>
+</node>
+</node>
+<node index="36" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[16,780][1064,930]">
+<node index="37" text="" resource-id="" class="android.widget.CardView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,788][1056,922]">
+<node index="38" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[32,796][1048,914]">
+<node index="39" text="Post title 4: something interesting happened today number 4" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[48,804][900,840]" />
+<node index="40" text="This is the body of post 4 with a rather long description to increase the raw token count and make pruning look effective." resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[48,844][1000,880]" />
+<node index="41" text="Like" resource-id="com.example:id/like_4" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[48,884][200,914]" />
+<node index="42" text="Comment" resource-id="com.example:id/comment_4" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[220,884][420,914]" />
+<node index="43" text="Share" resource-id="com.example:id/share_4" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[440,884][620,914]" />
+</node>
+</node>
+</node>
+<node index="44" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[16,940][1064,1090]">
+<node index="45" text="" resource-id="" class="android.widget.CardView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,948][1056,1082]">
+<node index="46" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[32,956][1048,1074]">
+<node index="47" text="Post title 5: something interesting happened today number 5" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[48,964][900,1000]" />
+<node index="48" text="This is the body of post 5 with a rather long description to increase the raw token count and make pruning look effective." resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[48,1004][1000,1040]" />
+<node index="49" text="Like" resource-id="com.example:id/like_5" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[48,1044][200,1074]" />
+<node index="50" text="Comment" resource-id="com.example:id/comment_5" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[220,1044][420,1074]" />
+<node index="51" text="Share" resource-id="com.example:id/share_5" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[440,1044][620,1074]" />
+</node>
+</node>
+</node>
+<node index="52" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[16,1100][1064,1250]">
+<node index="53" text="" resource-id="" class="android.widget.CardView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,1108][1056,1242]">
+<node index="54" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[32,1116][1048,1234]">
+<node index="55" text="Post title 6: something interesting happened today number 6" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[48,1124][900,1160]" />
+<node index="56" text="This is the body of post 6 with a rather long description to increase the raw token count and make pruning look effective." resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[48,1164][1000,1200]" />
+<node index="57" text="Like" resource-id="com.example:id/like_6" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[48,1204][200,1234]" />
+<node index="58" text="Comment" resource-id="com.example:id/comment_6" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[220,1204][420,1234]" />
+<node index="59" text="Share" resource-id="com.example:id/share_6" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[440,1204][620,1234]" />
+</node>
+</node>
+</node>
+<node index="60" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[16,1260][1064,1410]">
+<node index="61" text="" resource-id="" class="android.widget.CardView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,1268][1056,1402]">
+<node index="62" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[32,1276][1048,1394]">
+<node index="63" text="Post title 7: something interesting happened today number 7" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[48,1284][900,1320]" />
+<node index="64" text="This is the body of post 7 with a rather long description to increase the raw token count and make pruning look effective." resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[48,1324][1000,1360]" />
+<node index="65" text="Like" resource-id="com.example:id/like_7" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[48,1364][200,1394]" />
+<node index="66" text="Comment" resource-id="com.example:id/comment_7" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[220,1364][420,1394]" />
+<node index="67" text="Share" resource-id="com.example:id/share_7" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[440,1364][620,1394]" />
+</node>
+</node>
+</node>
+<node index="68" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[16,1420][1064,1570]">
+<node index="69" text="" resource-id="" class="android.widget.CardView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,1428][1056,1562]">
+<node index="70" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[32,1436][1048,1554]">
+<node index="71" text="Post title 8: something interesting happened today number 8" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[48,1444][900,1480]" />
+<node index="72" text="This is the body of post 8 with a rather long description to increase the raw token count and make pruning look effective." resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[48,1484][1000,1520]" />
+<node index="73" text="Like" resource-id="com.example:id/like_8" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[48,1524][200,1554]" />
+<node index="74" text="Comment" resource-id="com.example:id/comment_8" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[220,1524][420,1554]" />
+<node index="75" text="Share" resource-id="com.example:id/share_8" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[440,1524][620,1554]" />
+</node>
+</node>
+</node>
+<node index="76" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[16,1580][1064,1730]">
+<node index="77" text="" resource-id="" class="android.widget.CardView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,1588][1056,1722]">
+<node index="78" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[32,1596][1048,1714]">
+<node index="79" text="Post title 9: something interesting happened today number 9" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[48,1604][900,1640]" />
+<node index="80" text="This is the body of post 9 with a rather long description to increase the raw token count and make pruning look effective." resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[48,1644][1000,1680]" />
+<node index="81" text="Like" resource-id="com.example:id/like_9" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[48,1684][200,1714]" />
+<node index="82" text="Comment" resource-id="com.example:id/comment_9" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[220,1684][420,1714]" />
+<node index="83" text="Share" resource-id="com.example:id/share_9" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[440,1684][620,1714]" />
+</node>
+</node>
+</node>
+<node index="84" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[16,1740][1064,1890]">
+<node index="85" text="" resource-id="" class="android.widget.CardView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,1748][1056,1882]">
+<node index="86" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[32,1756][1048,1874]">
+<node index="87" text="Post title 10: something interesting happened today number 10" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[48,1764][900,1800]" />
+<node index="88" text="This is the body of post 10 with a rather long description to increase the raw token count and make pruning look effective." resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[48,1804][1000,1840]" />
+<node index="89" text="Like" resource-id="com.example:id/like_10" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[48,1844][200,1874]" />
+<node index="90" text="Comment" resource-id="com.example:id/comment_10" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[220,1844][420,1874]" />
+<node index="91" text="Share" resource-id="com.example:id/share_10" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[440,1844][620,1874]" />
+</node>
+</node>
+</node>
+<node index="92" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[16,1900][1064,2050]">
+<node index="93" text="" resource-id="" class="android.widget.CardView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,1908][1056,2042]">
+<node index="94" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[32,1916][1048,2034]">
+<node index="95" text="Post title 11: something interesting happened today number 11" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[48,1924][900,1960]" />
+<node index="96" text="This is the body of post 11 with a rather long description to increase the raw token count and make pruning look effective." resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[48,1964][1000,2000]" />
+<node index="97" text="Like" resource-id="com.example:id/like_11" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[48,2004][200,2034]" />
+<node index="98" text="Comment" resource-id="com.example:id/comment_11" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[220,2004][420,2034]" />
+<node index="99" text="Share" resource-id="com.example:id/share_11" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[440,2004][620,2034]" />
+</node>
+</node>
+</node>
+<node index="100" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[16,2060][1064,2210]">
+<node index="101" text="" resource-id="" class="android.widget.CardView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,2068][1056,2202]">
+<node index="102" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[32,2076][1048,2194]">
+<node index="103" text="Post title 12: something interesting happened today number 12" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[48,2084][900,2120]" />
+<node index="104" text="This is the body of post 12 with a rather long description to increase the raw token count and make pruning look effective." resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[48,2124][1000,2160]" />
+<node index="105" text="Like" resource-id="com.example:id/like_12" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[48,2164][200,2194]" />
+<node index="106" text="Comment" resource-id="com.example:id/comment_12" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[220,2164][420,2194]" />
+<node index="107" text="Share" resource-id="com.example:id/share_12" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[440,2164][620,2194]" />
+</node>
+</node>
+</node>
+<node index="108" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[16,2220][1064,2370]">
+<node index="109" text="" resource-id="" class="android.widget.CardView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,2228][1056,2362]">
+<node index="110" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[32,2236][1048,2354]">
+<node index="111" text="Post title 13: something interesting happened today number 13" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[48,2244][900,2280]" />
+<node index="112" text="This is the body of post 13 with a rather long description to increase the raw token count and make pruning look effective." resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[48,2284][1000,2320]" />
+<node index="113" text="Like" resource-id="com.example:id/like_13" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[48,2324][200,2354]" />
+<node index="114" text="Comment" resource-id="com.example:id/comment_13" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[220,2324][420,2354]" />
+<node index="115" text="Share" resource-id="com.example:id/share_13" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[440,2324][620,2354]" />
+</node>
+</node>
+</node>
+<node index="116" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[16,2380][1064,2530]">
+<node index="117" text="" resource-id="" class="android.widget.CardView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,2388][1056,2522]">
+<node index="118" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[32,2396][1048,2514]">
+<node index="119" text="Post title 14: something interesting happened today number 14" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[48,2404][900,2440]" />
+<node index="120" text="This is the body of post 14 with a rather long description to increase the raw token count and make pruning look effective." resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[48,2444][1000,2480]" />
+<node index="121" text="Like" resource-id="com.example:id/like_14" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[48,2484][200,2514]" />
+<node index="122" text="Comment" resource-id="com.example:id/comment_14" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[220,2484][420,2514]" />
+<node index="123" text="Share" resource-id="com.example:id/share_14" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[440,2484][620,2514]" />
+</node>
+</node>
+</node>
+<node index="124" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[16,2540][1064,2690]">
+<node index="125" text="" resource-id="" class="android.widget.CardView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,2548][1056,2682]">
+<node index="126" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[32,2556][1048,2674]">
+<node index="127" text="Post title 15: something interesting happened today number 15" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[48,2564][900,2600]" />
+<node index="128" text="This is the body of post 15 with a rather long description to increase the raw token count and make pruning look effective." resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[48,2604][1000,2640]" />
+<node index="129" text="Like" resource-id="com.example:id/like_15" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[48,2644][200,2674]" />
+<node index="130" text="Comment" resource-id="com.example:id/comment_15" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[220,2644][420,2674]" />
+<node index="131" text="Share" resource-id="com.example:id/share_15" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[440,2644][620,2674]" />
+</node>
+</node>
+</node>
+<node index="132" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[16,2700][1064,2850]">
+<node index="133" text="" resource-id="" class="android.widget.CardView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,2708][1056,2842]">
+<node index="134" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[32,2716][1048,2834]">
+<node index="135" text="Post title 16: something interesting happened today number 16" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[48,2724][900,2760]" />
+<node index="136" text="This is the body of post 16 with a rather long description to increase the raw token count and make pruning look effective." resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[48,2764][1000,2800]" />
+<node index="137" text="Like" resource-id="com.example:id/like_16" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[48,2804][200,2834]" />
+<node index="138" text="Comment" resource-id="com.example:id/comment_16" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[220,2804][420,2834]" />
+<node index="139" text="Share" resource-id="com.example:id/share_16" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[440,2804][620,2834]" />
+</node>
+</node>
+</node>
+<node index="140" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[16,2860][1064,3010]">
+<node index="141" text="" resource-id="" class="android.widget.CardView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,2868][1056,3002]">
+<node index="142" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[32,2876][1048,2994]">
+<node index="143" text="Post title 17: something interesting happened today number 17" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[48,2884][900,2920]" />
+<node index="144" text="This is the body of post 17 with a rather long description to increase the raw token count and make pruning look effective." resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[48,2924][1000,2960]" />
+<node index="145" text="Like" resource-id="com.example:id/like_17" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[48,2964][200,2994]" />
+<node index="146" text="Comment" resource-id="com.example:id/comment_17" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[220,2964][420,2994]" />
+<node index="147" text="Share" resource-id="com.example:id/share_17" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[440,2964][620,2994]" />
+</node>
+</node>
+</node>
+<node index="148" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[16,3020][1064,3170]">
+<node index="149" text="" resource-id="" class="android.widget.CardView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,3028][1056,3162]">
+<node index="150" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[32,3036][1048,3154]">
+<node index="151" text="Post title 18: something interesting happened today number 18" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[48,3044][900,3080]" />
+<node index="152" text="This is the body of post 18 with a rather long description to increase the raw token count and make pruning look effective." resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[48,3084][1000,3120]" />
+<node index="153" text="Like" resource-id="com.example:id/like_18" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[48,3124][200,3154]" />
+<node index="154" text="Comment" resource-id="com.example:id/comment_18" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[220,3124][420,3154]" />
+<node index="155" text="Share" resource-id="com.example:id/share_18" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[440,3124][620,3154]" />
+</node>
+</node>
+</node>
+<node index="156" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[16,3180][1064,3330]">
+<node index="157" text="" resource-id="" class="android.widget.CardView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,3188][1056,3322]">
+<node index="158" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[32,3196][1048,3314]">
+<node index="159" text="Post title 19: something interesting happened today number 19" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[48,3204][900,3240]" />
+<node index="160" text="This is the body of post 19 with a rather long description to increase the raw token count and make pruning look effective." resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[48,3244][1000,3280]" />
+<node index="161" text="Like" resource-id="com.example:id/like_19" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[48,3284][200,3314]" />
+<node index="162" text="Comment" resource-id="com.example:id/comment_19" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[220,3284][420,3314]" />
+<node index="163" text="Share" resource-id="com.example:id/share_19" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[440,3284][620,3314]" />
+</node>
+</node>
+</node>
+<node index="164" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[16,3340][1064,3490]">
+<node index="165" text="" resource-id="" class="android.widget.CardView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,3348][1056,3482]">
+<node index="166" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[32,3356][1048,3474]">
+<node index="167" text="Post title 20: something interesting happened today number 20" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[48,3364][900,3400]" />
+<node index="168" text="This is the body of post 20 with a rather long description to increase the raw token count and make pruning look effective." resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[48,3404][1000,3440]" />
+<node index="169" text="Like" resource-id="com.example:id/like_20" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[48,3444][200,3474]" />
+<node index="170" text="Comment" resource-id="com.example:id/comment_20" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[220,3444][420,3474]" />
+<node index="171" text="Share" resource-id="com.example:id/share_20" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[440,3444][620,3474]" />
+</node>
+</node>
+</node>
+<node index="172" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[16,3500][1064,3650]">
+<node index="173" text="" resource-id="" class="android.widget.CardView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,3508][1056,3642]">
+<node index="174" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[32,3516][1048,3634]">
+<node index="175" text="Post title 21: something interesting happened today number 21" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[48,3524][900,3560]" />
+<node index="176" text="This is the body of post 21 with a rather long description to increase the raw token count and make pruning look effective." resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[48,3564][1000,3600]" />
+<node index="177" text="Like" resource-id="com.example:id/like_21" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[48,3604][200,3634]" />
+<node index="178" text="Comment" resource-id="com.example:id/comment_21" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[220,3604][420,3634]" />
+<node index="179" text="Share" resource-id="com.example:id/share_21" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[440,3604][620,3634]" />
+</node>
+</node>
+</node>
+<node index="180" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[16,3660][1064,3810]">
+<node index="181" text="" resource-id="" class="android.widget.CardView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,3668][1056,3802]">
+<node index="182" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[32,3676][1048,3794]">
+<node index="183" text="Post title 22: something interesting happened today number 22" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[48,3684][900,3720]" />
+<node index="184" text="This is the body of post 22 with a rather long description to increase the raw token count and make pruning look effective." resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[48,3724][1000,3760]" />
+<node index="185" text="Like" resource-id="com.example:id/like_22" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[48,3764][200,3794]" />
+<node index="186" text="Comment" resource-id="com.example:id/comment_22" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[220,3764][420,3794]" />
+<node index="187" text="Share" resource-id="com.example:id/share_22" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[440,3764][620,3794]" />
+</node>
+</node>
+</node>
+<node index="188" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[16,3820][1064,3970]">
+<node index="189" text="" resource-id="" class="android.widget.CardView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,3828][1056,3962]">
+<node index="190" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[32,3836][1048,3954]">
+<node index="191" text="Post title 23: something interesting happened today number 23" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[48,3844][900,3880]" />
+<node index="192" text="This is the body of post 23 with a rather long description to increase the raw token count and make pruning look effective." resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[48,3884][1000,3920]" />
+<node index="193" text="Like" resource-id="com.example:id/like_23" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[48,3924][200,3954]" />
+<node index="194" text="Comment" resource-id="com.example:id/comment_23" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[220,3924][420,3954]" />
+<node index="195" text="Share" resource-id="com.example:id/share_23" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[440,3924][620,3954]" />
+</node>
+</node>
+</node>
+<node index="196" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[16,3980][1064,4130]">
+<node index="197" text="" resource-id="" class="android.widget.CardView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,3988][1056,4122]">
+<node index="198" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[32,3996][1048,4114]">
+<node index="199" text="Post title 24: something interesting happened today number 24" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[48,4004][900,4040]" />
+<node index="200" text="This is the body of post 24 with a rather long description to increase the raw token count and make pruning look effective." resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[48,4044][1000,4080]" />
+<node index="201" text="Like" resource-id="com.example:id/like_24" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[48,4084][200,4114]" />
+<node index="202" text="Comment" resource-id="com.example:id/comment_24" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[220,4084][420,4114]" />
+<node index="203" text="Share" resource-id="com.example:id/share_24" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[440,4084][620,4114]" />
+</node>
+</node>
+</node>
+</node>
+</hierarchy>

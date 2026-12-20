@@ -5,9 +5,9 @@ use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use crate::config::Config;
+use crate::config::{Config, SettleProfile};
 use crate::driver::{
     AppAction, DeviceKey, DriverManager, DynDeviceDriver, LogLevel, RawUiNode, SwipeDirection,
 };
@@ -17,8 +17,6 @@ use crate::vision;
 
 const FOCUS_DELAY_MS: u64 = 150;
 
-/// Default per-action settle delay when `settle_ms` is omitted.
-const DEFAULT_ACTION_SETTLE_MS: u64 = 350;
 /// Upper bound for a per-action settle delay.
 const MAX_ACTION_SETTLE_MS: u64 = 5_000;
 
@@ -204,10 +202,65 @@ impl ToolExecutor {
         }
     }
 
-    fn resolve_action_settle_ms(provided: Option<u64>) -> u64 {
-        provided
-            .unwrap_or(DEFAULT_ACTION_SETTLE_MS)
-            .clamp(0, MAX_ACTION_SETTLE_MS)
+    /// Resolve the effective settle delay. An explicit per-call value wins;
+    /// otherwise a platform profile is detected for the device, falling back
+    /// to the profile default, then `config.settle_ms`.
+    async fn resolve_settle_ms(&self, device_id: &str, provided: Option<u64>) -> u64 {
+        if let Some(value) = provided {
+            return value.clamp(0, MAX_ACTION_SETTLE_MS);
+        }
+        if let Some(name) = &self.config.settle_profile {
+            if name == "config" {
+                return self.config.settle_ms.clamp(0, MAX_ACTION_SETTLE_MS);
+            }
+            let profile = match name.as_str() {
+                "ios_simulator" => Some(SettleProfile::IosSimulator),
+                "android_usb" => Some(SettleProfile::AndroidUsb),
+                "android_emulator" => Some(SettleProfile::AndroidEmulator),
+                "android_wireless" => Some(SettleProfile::AndroidWireless),
+                _ => None,
+            };
+            if let Some(profile) = profile {
+                return profile.default_ms().clamp(0, MAX_ACTION_SETTLE_MS);
+            }
+        }
+        let platform = if crate::driver::is_ios_device(device_id) {
+            crate::driver::Platform::Ios
+        } else {
+            crate::driver::Platform::Android
+        };
+        let profile = SettleProfile::for_platform(&platform, device_id);
+        profile.default_ms().clamp(0, MAX_ACTION_SETTLE_MS)
+    }
+
+    /// Poll pruned-tree hashes every 100ms until two consecutive hashes match
+    /// or `max_ms` elapses. Returns the elapsed polling time in milliseconds.
+    async fn wait_until_idle(&self, device_id: &str, max_ms: u64) -> Result<u64> {
+        use std::collections::hash_map::DefaultHasher;
+        use std::hash::{Hash, Hasher};
+
+        fn hash(text: &str) -> u64 {
+            let mut hasher = DefaultHasher::new();
+            text.hash(&mut hasher);
+            hasher.finish()
+        }
+
+        let (_foreground, baseline) = self.capture_tree(device_id, true).await?;
+        let mut last_hash = hash(&baseline.markdown);
+        let started = Instant::now();
+        loop {
+            let elapsed = started.elapsed().as_millis() as u64;
+            if elapsed >= max_ms {
+                return Ok(elapsed);
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            let (_foreground, pruned) = self.capture_tree(device_id, true).await?;
+            let current_hash = hash(&pruned.markdown);
+            if current_hash == last_hash {
+                return Ok(started.elapsed().as_millis() as u64);
+            }
+            last_hash = current_hash;
+        }
     }
 
     /// Sleep for the per-action settle delay, then optionally capture and
@@ -220,7 +273,7 @@ impl ToolExecutor {
         return_tree: bool,
         settle_ms: Option<u64>,
     ) -> Result<ToolResult> {
-        let ms = Self::resolve_action_settle_ms(settle_ms);
+        let ms = self.resolve_settle_ms(device_id, settle_ms).await;
         if ms > 0 {
             self.stats.record_settle(ms);
             tokio::time::sleep(Duration::from_millis(ms)).await;
@@ -230,9 +283,19 @@ impl ToolExecutor {
         }
         match self.capture_tree(device_id, false).await {
             Ok((_foreground, pruned)) => {
+                let idle_ms = if self.config.idle_detection {
+                    self.wait_until_idle(device_id, self.config.max_settle_ms)
+                        .await
+                        .unwrap_or(0)
+                } else {
+                    0
+                };
                 let mut combined = text;
                 if !combined.ends_with('\n') {
                     combined.push('\n');
+                }
+                if idle_ms > 0 {
+                    combined.push_str(&format!("[idle: +{idle_ms}ms]\n"));
                 }
                 combined.push_str(&pruned.markdown);
                 Ok(ToolResult::text(combined))
@@ -502,7 +565,7 @@ impl ToolExecutor {
         }
         let direction = args.direction.unwrap_or(SwipeDirectionArg::Down);
         let max_swipes = args.max_swipes.unwrap_or(5).clamp(0, 15);
-        let settle_ms = Self::resolve_action_settle_ms(args.settle_ms);
+        let settle_ms = self.resolve_settle_ms(&device_id, args.settle_ms).await;
         let driver = self.driver_for(&device_id);
         let mut swipes = 0u32;
         loop {
@@ -558,7 +621,7 @@ async fn batch_exec(executor: &ToolExecutor, args: Value) -> Result<ToolResult> 
     validate_batch_steps(&args.steps)?;
     let device_id = executor.resolve_device(args.device_id.as_deref()).await?;
     let dry_run = args.dry_run.unwrap_or(executor.config.dry_run);
-    let batch_settle = ToolExecutor::resolve_action_settle_ms(args.settle_ms);
+    let batch_settle = executor.resolve_settle_ms(&device_id, args.settle_ms).await;
     let return_tree = args.return_tree.unwrap_or(true);
     let return_diff = args.return_diff.unwrap_or(true);
 
@@ -2943,12 +3006,23 @@ mod tests {
         assert_eq!(resolve_wait_poll(Some(60_001)), 60_000);
     }
 
-    #[test]
-    fn action_settle_ms_defaults_and_clamps() {
-        assert_eq!(ToolExecutor::resolve_action_settle_ms(None), 350);
-        assert_eq!(ToolExecutor::resolve_action_settle_ms(Some(0)), 0);
-        assert_eq!(ToolExecutor::resolve_action_settle_ms(Some(5001)), 5000);
-        assert_eq!(ToolExecutor::resolve_action_settle_ms(Some(1000)), 1000);
+    #[tokio::test]
+    async fn action_settle_ms_explicit_wins_and_clamps() {
+        let android = Arc::new(MockDriver::default());
+        let ios = Arc::new(MockDriver::default());
+        let (tools, _, _) = tools_with(android, ios);
+        assert_eq!(tools.resolve_settle_ms("emulator-5554", Some(0)).await, 0);
+        assert_eq!(
+            tools.resolve_settle_ms("emulator-5554", Some(5001)).await,
+            5000
+        );
+        assert_eq!(
+            tools.resolve_settle_ms("emulator-5554", Some(1000)).await,
+            1000
+        );
+        // No explicit value: profile detection applies (emulator -> 300ms).
+        assert_eq!(tools.resolve_settle_ms("emulator-5554", None).await, 300);
+        assert_eq!(tools.resolve_settle_ms("192.168.1.5:5555", None).await, 450);
     }
 
     fn batch_driver(tree: crate::driver::RawUiNode) -> Arc<MockDriver> {
@@ -3471,6 +3545,7 @@ mod tests {
             confirm_keywords: Vec::new(),
             confirm_resource_ids: Vec::new(),
             dry_run: false,
+            ..Config::default()
         };
         let tools = ToolExecutor::with_drivers(config, android.clone(), ios);
 

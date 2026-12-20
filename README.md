@@ -75,6 +75,21 @@ The win is not only bytes: structural wrappers are flattened, labels are hoisted
 their clickable parents, and every interactive element gets a stable `[ref_id]` that
 `phonecut tap` / `phonecut type` can target without coordinates.
 
+The GA fixture corpus (`tests/fixtures`, 10 Android/iOS dumps) is measured in CI by
+`cargo test --test token_budget`: 151,564 raw bytes → 41,613 pruned bytes, a **72.5%
+mean byte reduction**, with per-fixture ceilings and deterministic refs. Token counts
+use the documented 4-bytes/token heuristic.
+
+## 🔒 Stability (1.0.0)
+
+As of 1.0.0 the following are stable under [Semantic Versioning](https://semver.org/):
+
+* MCP tool names, input schemas, and JSON-RPC envelopes — additive changes only in
+  1.x; breaking changes require 2.0.
+* CLI success/error envelopes (`{"ok":true,"output":...}` / `{"ok":false,"error":...}`).
+* Config keys and defaults — new keys are additive with safe defaults.
+* Pruned-tree markdown format and `[ref_id]` assignment order.
+
 
 ## ⚡ Quick start
 

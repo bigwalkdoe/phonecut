@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<hierarchy rotation="0">
+<node index="999" text="" resource-id="" class="android.widget.FrameLayout" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[0,0][1080,1920]">
+<node index="0" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[0,20][1080,84]">
+<node index="1" text="Setting 0" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,32][500,68]" />
+<node index="2" text="Current value 0" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,68][700,84]" />
+<node index="3" text="" resource-id="com.example:id/toggle_0" class="android.widget.Switch" package="com.example.app" content-desc="Toggle setting 0" clickable="true" enabled="true" focused="false" checked="false" bounds="[960,28][1056,76]" />
+</node>
+<node index="4" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[0,92][1080,156]">
+<node index="5" text="Setting 1" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,104][500,140]" />
+<node index="6" text="Current value 1" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,140][700,156]" />
+<node index="7" text="" resource-id="com.example:id/toggle_1" class="android.widget.Switch" package="com.example.app" content-desc="Toggle setting 1" clickable="true" enabled="true" focused="false" checked="false" bounds="[960,100][1056,148]" />
+</node>
+<node index="8" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[0,164][1080,228]">
+<node index="9" text="Setting 2" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,176][500,212]" />
+<node index="10" text="Current value 2" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,212][700,228]" />
+<node index="11" text="" resource-id="com.example:id/toggle_2" class="android.widget.Switch" package="com.example.app" content-desc="Toggle setting 2" clickable="true" enabled="true" focused="false" checked="false" bounds="[960,172][1056,220]" />
+</node>
+<node index="12" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[0,236][1080,300]">
+<node index="13" text="Setting 3" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,248][500,284]" />
+<node index="14" text="Current value 3" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,284][700,300]" />
+<node index="15" text="" resource-id="com.example:id/toggle_3" class="android.widget.Switch" package="com.example.app" content-desc="Toggle setting 3" clickable="true" enabled="true" focused="false" checked="false" bounds="[960,244][1056,292]" />
+</node>
+<node index="16" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[0,308][1080,372]">
+<node index="17" text="Setting 4" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,320][500,356]" />
+<node index="18" text="Current value 4" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,356][700,372]" />
+<node index="19" text="" resource-id="com.example:id/toggle_4" class="android.widget.Switch" package="com.example.app" content-desc="Toggle setting 4" clickable="true" enabled="true" focused="false" checked="false" bounds="[960,316][1056,364]" />
+</node>
+<node index="20" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[0,380][1080,444]">
+<node index="21" text="Setting 5" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,392][500,428]" />
+<node index="22" text="Current value 5" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,428][700,444]" />
+<node index="23" text="" resource-id="com.example:id/toggle_5" class="android.widget.Switch" package="com.example.app" content-desc="Toggle setting 5" clickable="true" enabled="true" focused="false" checked="false" bounds="[960,388][1056,436]" />
+</node>
+<node index="24" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[0,452][1080,516]">
+<node index="25" text="Setting 6" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,464][500,500]" />
+<node index="26" text="Current value 6" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,500][700,516]" />
+<node index="27" text="" resource-id="com.example:id/toggle_6" class="android.widget.Switch" package="com.example.app" content-desc="Toggle setting 6" clickable="true" enabled="true" focused="false" checked="false" bounds="[960,460][1056,508]" />
+</node>
+<node index="28" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[0,524][1080,588]">
+<node index="29" text="Setting 7" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,536][500,572]" />
+<node index="30" text="Current value 7" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,572][700,588]" />
+<node index="31" text="" resource-id="com.example:id/toggle_7" class="android.widget.Switch" package="com.example.app" content-desc="Toggle setting 7" clickable="true" enabled="true" focused="false" checked="false" bounds="[960,532][1056,580]" />
+</node>
+<node index="32" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[0,596][1080,660]">
+<node index="33" text="Setting 8" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,608][500,644]" />
+<node index="34" text="Current value 8" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,644][700,660]" />
+<node index="35" text="" resource-id="com.example:id/toggle_8" class="android.widget.Switch" package="com.example.app" content-desc="Toggle setting 8" clickable="true" enabled="true" focused="false" checked="false" bounds="[960,604][1056,652]" />
+</node>
+<node index="36" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[0,668][1080,732]">
+<node index="37" text="Setting 9" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,680][500,716]" />
+<node index="38" text="Current value 9" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,716][700,732]" />
+<node index="39" text="" resource-id="com.example:id/toggle_9" class="android.widget.Switch" package="com.example.app" content-desc="Toggle setting 9" clickable="true" enabled="true" focused="false" checked="false" bounds="[960,676][1056,724]" />
+</node>
+<node index="40" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[0,740][1080,804]">
+<node index="41" text="Setting 10" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,752][500,788]" />
+<node index="42" text="Current value 10" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,788][700,804]" />
+<node index="43" text="" resource-id="com.example:id/toggle_10" class="android.widget.Switch" package="com.example.app" content-desc="Toggle setting 10" clickable="true" enabled="true" focused="false" checked="false" bounds="[960,748][1056,796]" />
+</node>
+<node index="44" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[0,812][1080,876]">
+<node index="45" text="Setting 11" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,824][500,860]" />
+<node index="46" text="Current value 11" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,860][700,876]" />
+<node index="47" text="" resource-id="com.example:id/toggle_11" class="android.widget.Switch" package="com.example.app" content-desc="Toggle setting 11" clickable="true" enabled="true" focused="false" checked="false" bounds="[960,820][1056,868]" />
+</node>
+<node index="48" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[0,884][1080,948]">
+<node index="49" text="Setting 12" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,896][500,932]" />
+<node index="50" text="Current value 12" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,932][700,948]" />
+<node index="51" text="" resource-id="com.example:id/toggle_12" class="android.widget.Switch" package="com.example.app" content-desc="Toggle setting 12" clickable="true" enabled="true" focused="false" checked="false" bounds="[960,892][1056,940]" />
+</node>
+<node index="52" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[0,956][1080,1020]">
+<node index="53" text="Setting 13" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,968][500,1004]" />
+<node index="54" text="Current value 13" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,1004][700,1020]" />
+<node index="55" text="" resource-id="com.example:id/toggle_13" class="android.widget.Switch" package="com.example.app" content-desc="Toggle setting 13" clickable="true" enabled="true" focused="false" checked="false" bounds="[960,964][1056,1012]" />
+</node>
+<node index="56" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[0,1028][1080,1092]">
+<node index="57" text="Setting 14" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,1040][500,1076]" />
+<node index="58" text="Current value 14" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,1076][700,1092]" />
+<node index="59" text="" resource-id="com.example:id/toggle_14" class="android.widget.Switch" package="com.example.app" content-desc="Toggle setting 14" clickable="true" enabled="true" focused="false" checked="false" bounds="[960,1036][1056,1084]" />
+</node>
+<node index="60" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[0,1100][1080,1164]">
+<node index="61" text="Setting 15" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,1112][500,1148]" />
+<node index="62" text="Current value 15" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,1148][700,1164]" />
+<node index="63" text="" resource-id="com.example:id/toggle_15" class="android.widget.Switch" package="com.example.app" content-desc="Toggle setting 15" clickable="true" enabled="true" focused="false" checked="false" bounds="[960,1108][1056,1156]" />
+</node>
+<node index="64" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[0,1172][1080,1236]">
+<node index="65" text="Setting 16" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,1184][500,1220]" />
+<node index="66" text="Current value 16" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,1220][700,1236]" />
+<node index="67" text="" resource-id="com.example:id/toggle_16" class="android.widget.Switch" package="com.example.app" content-desc="Toggle setting 16" clickable="true" enabled="true" focused="false" checked="false" bounds="[960,1180][1056,1228]" />
+</node>
+<node index="68" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[0,1244][1080,1308]">
+<node index="69" text="Setting 17" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,1256][500,1292]" />
+<node index="70" text="Current value 17" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,1292][700,1308]" />
+<node index="71" text="" resource-id="com.example:id/toggle_17" class="android.widget.Switch" package="com.example.app" content-desc="Toggle setting 17" clickable="true" enabled="true" focused="false" checked="false" bounds="[960,1252][1056,1300]" />
+</node>
+<node index="72" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[0,1316][1080,1380]">
+<node index="73" text="Setting 18" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,1328][500,1364]" />
+<node index="74" text="Current value 18" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,1364][700,1380]" />
+<node index="75" text="" resource-id="com.example:id/toggle_18" class="android.widget.Switch" package="com.example.app" content-desc="Toggle setting 18" clickable="true" enabled="true" focused="false" checked="false" bounds="[960,1324][1056,1372]" />
+</node>
+<node index="76" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[0,1388][1080,1452]">
+<node index="77" text="Setting 19" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,1400][500,1436]" />
+<node index="78" text="Current value 19" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,1436][700,1452]" />
+<node index="79" text="" resource-id="com.example:id/toggle_19" class="android.widget.Switch" package="com.example.app" content-desc="Toggle setting 19" clickable="true" enabled="true" focused="false" checked="false" bounds="[960,1396][1056,1444]" />
+</node>
+<node index="80" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[0,1460][1080,1524]">
+<node index="81" text="Setting 20" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,1472][500,1508]" />
+<node index="82" text="Current value 20" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,1508][700,1524]" />
+<node index="83" text="" resource-id="com.example:id/toggle_20" class="android.widget.Switch" package="com.example.app" content-desc="Toggle setting 20" clickable="true" enabled="true" focused="false" checked="false" bounds="[960,1468][1056,1516]" />
+</node>
+<node index="84" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[0,1532][1080,1596]">
+<node index="85" text="Setting 21" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,1544][500,1580]" />
+<node index="86" text="Current value 21" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,1580][700,1596]" />
+<node index="87" text="" resource-id="com.example:id/toggle_21" class="android.widget.Switch" package="com.example.app" content-desc="Toggle setting 21" clickable="true" enabled="true" focused="false" checked="false" bounds="[960,1540][1056,1588]" />
+</node>
+<node index="88" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[0,1604][1080,1668]">
+<node index="89" text="Setting 22" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,1616][500,1652]" />
+<node index="90" text="Current value 22" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,1652][700,1668]" />
+<node index="91" text="" resource-id="com.example:id/toggle_22" class="android.widget.Switch" package="com.example.app" content-desc="Toggle setting 22" clickable="true" enabled="true" focused="false" checked="false" bounds="[960,1612][1056,1660]" />
+</node>
+<node index="92" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[0,1676][1080,1740]">
+<node index="93" text="Setting 23" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,1688][500,1724]" />
+<node index="94" text="Current value 23" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,1724][700,1740]" />
+<node index="95" text="" resource-id="com.example:id/toggle_23" class="android.widget.Switch" package="com.example.app" content-desc="Toggle setting 23" clickable="true" enabled="true" focused="false" checked="false" bounds="[960,1684][1056,1732]" />
+</node>
+</node>
+</hierarchy>

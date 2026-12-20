@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<hierarchy rotation="0">
+<node index="0" text="" resource-id="" class="android.widget.FrameLayout" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[0,0][1080,1920]">
+<node index="1" text="" resource-id="" class="android.widget.FrameLayout" package="com.example.app" content-desc="Scrim" clickable="false" enabled="true" focused="false" checked="false" bounds="[0,0][1080,1920]">
+<node index="2" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="Dialog" clickable="false" enabled="true" focused="false" checked="false" bounds="[100,500][980,1400]">
+<node index="3" text="Delete this item?" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[140,540][940,620]" />
+<node index="4" text="This action cannot be undone. All related data will be permanently removed from your account and cannot be recovered." resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[140,640][940,820]" />
+<node index="5" text="Delete" resource-id="com.example:id/delete" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[140,900][500,980]" />
+<node index="6" text="Cancel" resource-id="com.example:id/cancel" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[540,900][940,980]" />
+</node>
+</node>
+</node>
+</hierarchy>

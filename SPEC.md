@@ -400,3 +400,32 @@ Human output is line-oriented; `phonecut doctor --json` emits the
 `{"ok": true, "output": {...}}` envelope with structured `config`, `tools`,
 and `devices` fields. The command exits nonzero when any required tool is
 missing or config validation fails.
+
+## 9. Settle profiles and idle detection
+
+Platform settle profiles replace the flat 350ms action delay:
+
+| Profile | Delay |
+|---|---|
+| `ios_simulator` | 150ms |
+| `android_usb` | 300ms |
+| `android_emulator` | 300ms |
+| `android_wireless` | 450ms |
+
+An explicit per-call `settle_ms` always wins. Config `settle_profile` may pin
+one of the four names or `config` (use `settle_ms` verbatim). The profile is
+otherwise detected from the device id: a 36-char UUID is iOS, `emulator-*` is
+an emulator, `host:port` is wireless adb, and everything else is USB.
+
+With `idle_detection` (default true), after the profile floor the executor
+polls pruned-tree hashes every 100ms until two consecutive hashes match, or
+`max_settle_ms` (default 3000) elapses. Set `idle_detection: false` to use only
+the floor delay.
+
+## 10. Token-budget CI gate
+
+`tests/fixtures` holds a 10-dump corpus (dense feeds, settings, forms, modals,
+webviews; Android XML + iOS JSON) and a `budget.json` manifest with per-fixture
+pruned-byte ceilings and a 70% mean-reduction target. `cargo test --test
+token_budget` verifies deterministic markdown/refs, per-fixture ceilings, and
+mean reduction; it is a required check in CI on stable and MSRV.

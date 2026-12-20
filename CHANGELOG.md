@@ -5,6 +5,39 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.0] - 2026-12-20
+
+Stable GA release. All MCP tools, CLI commands, config fields, and JSON
+envelopes are now covered by Semantic Versioning guarantees.
+
+### Added
+
+- Platform settle profiles: `ios_simulator` 150ms, `android_usb` /
+  `android_emulator` 300ms, `android_wireless` 450ms. Explicit per-call
+  `settle_ms` always wins; `settle_profile` in config can pin a profile or
+  `config` to use `settle_ms` verbatim.
+- `idle_detection` (default true) polls pruned-tree hashes every 100ms after
+  the settle floor until two consecutive hashes match, capped by
+  `max_settle_ms` (default 3000). Disable with `idle_detection: false`.
+- Token-budget fixture corpus (`tests/fixtures`) and the `token_budget`
+  integration test: mean byte reduction ≥70%, per-fixture byte ceilings, and
+  deterministic refs/markdown across repeated prunes. Wired as a required CI
+  check on stable and MSRV.
+
+### Changed
+
+- Settle delays are now profile-based by default rather than a flat 350ms;
+  the published corpus mean reduction is 72.5% (measured, not estimated).
+
+### SemVer guarantees (as of 1.0.0)
+
+- MCP tool names, input schemas, and JSON-RPC envelopes are stable: additions
+  are backwards-compatible within 1.x; breaking changes require a 2.0.
+- CLI success/error envelopes (`{"ok":true,"output":...}` /
+  `{"ok":false,"error":...}`) are stable.
+- Config keys and defaults are stable; new keys are additive with defaults.
+- Pruned-tree markdown format and `[ref_id]` assignment are stable.
+
 ## [0.9.0] - 2026-12-20
 
 ### Added
