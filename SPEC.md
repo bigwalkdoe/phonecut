@@ -205,8 +205,8 @@ An explicit `device_id` is passed through to the backend selected by ID shape (3
 
 ---
 
-## 5. Exact MCP Tools Specification (10 Tools)
-Both the MCP server (`tools/call`) and CLI subcommands delegate to a unified `ToolExecutor` struct. Any state-mutating action (`tap`, `input_text`, `swipe_or_key`, `app_control`) sleeps `config.settle_ms` (default `200ms`) after execution before returning. `device_id` is optional on every tool and auto-resolved via `DriverManager`.
+## 5. Exact MCP Tools Specification (13 Tools)
+Both the MCP server (`tools/call`) and CLI subcommands delegate to a unified `ToolExecutor` struct. Any state-mutating action (`tap`, `input_text`, `swipe_or_key`, `app_control`) sleeps `config.settle_ms` (default `400ms`) after execution before returning; `mobile_tap`, `mobile_input_text`, and `mobile_swipe_or_key` also accept a per-action `settle_ms` (default `350ms`, clamped `0..=5000`) that overrides that delay. `device_id` is optional on every tool and auto-resolved via `DriverManager`. Batches may be previewed with `dry_run` and can block destructive taps using `confirm_keywords` (default `pay`, `purchase`, `delete`, `transfer`, `send`) and `confirm_resource_ids` globs from config.
 
 ### Tool 1: `mobile_list_devices`
 * **Description:** `List all connected Android devices/emulators and booted iOS Simulators.`
@@ -237,6 +237,7 @@ Both the MCP server (`tools/call`) and CLI subcommands delegate to a unified `To
 * **Parameters:**
   * `device_id`: `string?` (auto-resolved when omitted)
   * `include_non_interactive`: `bool` (optional, default `false`)
+  * `diff_only`: `bool` (optional, default `false`) — when true, compare the fresh pruned tree against the per-device previous snapshot and return only nodes that were added, removed, or modified, matched by `(role, resource_id, text, content_desc)`. The diff header reports counts; if there is no previous snapshot, the tree changed by more than 70% of nodes, or the tree is empty, the full tree is returned with a `[Diff: full tree fallback ...]` header. Snapshots are persisted (default `snapshots.json` beside the ref cache, override with `PHONECUT_SNAPSHOT_PATH`) and replaced by every fresh full or diff tree.
 * **Platform Commands:**
   * **Android:** `adb -s <id> exec-out uiautomator dump /dev/tty` (strip trailing `UI hierchary dumped to: /dev/tty` text if present) + foreground activity via `adb -s <id> shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'`.
     * Must be `exec-out`, not `shell`: `uiautomator` writes the XML to `/dev/tty`, and through `adb shell` the device has no tty, so the dump is silently lost (only the status line comes back). See `docs/android-ui-dump.md`.
@@ -267,7 +268,9 @@ Both the MCP server (`tools/call`) and CLI subcommands delegate to a unified `To
   * `x`: `i32?`
   * `y`: `i32?`
   * `long_press`: `bool` (default `false`)
-* **Behavior:** Resolves `(x, y)` from `RefCache.get(device_id, ref_id).center()` (or uses explicit `x, y` fallback). Executes tap (`adb shell input tap x y` or `swipe x y x y 800` for long press; `idb ui tap --udid <id> x y`). Requires exactly one of `ref_id` or both `x`/`y`.
+  * `return_tree`: `bool` (optional, default `false`) — after the tap, capture and append the fresh pruned tree (refreshing `[ref_id]`s) to the result.
+  * `settle_ms`: `u64?` (optional, default `350`, clamped `0..=5000`) — per-action wait after the tap before returning/capturing.
+* **Behavior:** Resolves `(x, y)` from `RefCache.get(device_id, ref_id).center()` (or uses explicit `x, y` fallback). Executes tap (`adb shell input tap x y` or `swipe x y x y 800` for long press; `idb ui tap --udid <id> x y`). Requires exactly one of `ref_id` or both `x`/`y`. When `return_tree` is true, a tree-capture failure is appended as a `warning: ...` line instead of failing the action.
 
 ### Tool 7: `mobile_input_text`
 * **Description:** `Type text into a device, optionally focusing a ref first.`
@@ -276,7 +279,9 @@ Both the MCP server (`tools/call`) and CLI subcommands delegate to a unified `To
   * `ref_id`: `u32?`
   * `text`: `string` (required)
   * `submit`: `bool` (default `false`)
-* **Behavior:** If `ref_id` is provided, taps it first and sleeps `config.focus_ms` (default `100ms`) to ensure keyboard focus. Escapes shell characters cleanly (`%s` for spaces on Android `input text`), types text, and optionally sends `KEYCODE_ENTER` (`66`).
+  * `return_tree`: `bool` (optional, default `false`) — after typing, capture and append the fresh pruned tree (refreshing `[ref_id]`s) to the result.
+  * `settle_ms`: `u64?` (optional, default `350`, clamped `0..=5000`) — per-action wait before returning/capturing.
+* **Behavior:** If `ref_id` is provided, taps it first and sleeps `config.focus_ms` (default `100ms`) to ensure keyboard focus. Escapes shell characters cleanly (`%s` for spaces on Android `input text`), types text, and optionally sends `KEYCODE_ENTER` (`66`). With `return_tree`, a tree-capture failure is appended as a `warning: ...` line instead of failing the action.
 
 ### Tool 8: `mobile_swipe_or_key`
 * **Description:** `Swipe in a direction or press a hardware key.`
@@ -284,7 +289,9 @@ Both the MCP server (`tools/call`) and CLI subcommands delegate to a unified `To
   * `device_id`: `string?` (auto-resolved when omitted)
   * `direction`: `"up" | "down" | "left" | "right"?`
   * `key`: `"back" | "home" | "enter"?`
-* **Behavior:** Computes percentage-based swipe coordinates (20% -> 80% along screen axis, duration determined by `config.swipe_ms`, default `200ms`) or dispatches hardware key events. Requires exactly one of `direction` or `key`.
+  * `return_tree`: `bool` (optional, default `false`) — after the action, capture and append the fresh pruned tree (refreshing `[ref_id]`s) to the result.
+  * `settle_ms`: `u64?` (optional, default `350`, clamped `0..=5000`) — per-action wait before returning/capturing.
+* **Behavior:** Computes percentage-based swipe coordinates (20% -> 80% along screen axis, duration determined by `config.swipe_ms`, default `200ms`) or dispatches hardware key events. Requires exactly one of `direction` or `key`. With `return_tree`, a tree-capture failure is appended as a `warning: ...` line instead of failing the action.
 
 ### Tool 9: `mobile_stay_awake`
 * **Description:** `Keep the device screen awake while it is powered, or restore normal sleep.`
@@ -304,6 +311,47 @@ Both the MCP server (`tools/call`) and CLI subcommands delegate to a unified `To
   * `max_dimension`: `u32` (default `1024`)
 * **Behavior:** Repeatedly captures `screencap` frames for the requested duration and returns each as an MCP image content block. Intended for content the accessibility tree cannot express (canvas, video, images). `adb shell screenrecord` is not used because it is unavailable or unreliable on many devices; frames can be assembled into a video on the host with `ffmpeg`. Secure (FLAG_SECURE) windows capture as black by design. CLI: `phonecut frames --seconds 2 --fps 2 -o <dir>`.
 
+### Tool 11: `mobile_scroll_to`
+* **Description:** `Swipe until a text label or resource id appears, bounded by max_swipes.`
+* **Parameters:**
+  * `device_id`: `string?` (auto-resolved when omitted)
+  * `text`: `string?` — case-insensitive exact match against `text` or `content_desc`.
+  * `resource_id`: `string?` — exact match against `resource_id`.
+  * `direction`: `"up" | "down" | "left" | "right"` (optional, default `"down"`)
+  * `max_swipes`: `u32` (optional, default `5`, clamped `0..=15`)
+  * `settle_ms`: `u64?` (optional, default `350`, clamped `0..=5000`) — wait after each swipe.
+* **Behavior:** Requires exactly one of `text` or `resource_id`. Captures and prunes the tree, searches for the target, and when absent swipes in `direction` (duration from `config.swipe_ms`), waits `settle_ms`, and repeats. On a hit, returns a `Found ... after N swipe(s).` line with the matched node's class/text/resource-id/bounds/ref (when clickable) followed by the full pruned tree. On exhausting `max_swipes`, returns a `NotFound: ... after N swipe(s) in <direction> (max_swipes=M).` line with the final tree. CLI: `phonecut scroll-to --text "Save" [--resource-id ...] [--direction down] [--max-swipes 5] [--settle-ms 350]`.
+
+### Tool 12: `mobile_wait_for`
+* **Description:** `Wait until a text label or resource id appears (or disappears), bounded by timeout_ms.`
+* **Parameters:**
+  * `device_id`: `string?` (auto-resolved when omitted)
+  * `text`: `string?` — case-insensitive substring against `text` and `content_desc`.
+  * `resource_id`: `string?` — exact match against `resource_id`. Requires exactly one of `text` or `resource_id`.
+  * `state`: `"visible" | "gone"` (optional, default `"visible"`)
+  * `timeout_ms`: `u32` (optional, default `5000`, clamped `0..=30000`)
+  * `poll_interval_ms`: `u64` (optional, default `250`, clamped `0..=60000`)
+  * `return_tree`: `bool` (optional, default `true`)
+* **Behavior:** Polls the pruned UI tree (including non-interactive nodes) at the poll interval, refreshing refs each time. On success returns `Found/Gone <query> after <elapsed>ms.` followed by the pruned tree when `return_tree` is true. On timeout returns a tool error containing `Timeout: ...`, the foreground package/activity, elapsed time, and the final pruned tree. CLI: `phonecut wait-for --text "Save" [--state gone] [--timeout-ms 5000] [--poll-interval-ms 250] [--no-tree]`.
+
+### Tool 13: `mobile_batch_actions`
+* **Description:** `Run up to 10 ordered actions, aborting on failure, with optional dry-run and destructive-action guardrails.`
+* **Parameters:**
+  * `device_id`: `string?` (auto-resolved when omitted)
+  * `steps`: array of 1..=10 step objects. Each step has an `action` tag:
+    * `tap`: `ref_id?` or `x` + `y`, `long_press?`, `settle_ms?`
+    * `input_text`: `text` (required), `ref_id?` or `x` + `y`, `submit?`, `settle_ms?`
+    * `swipe_or_key`: exactly one of `direction` (`up`/`down`/`left`/`right`) or `key` (`back`/`home`/`enter`), `settle_ms?`
+    * `wait_for`: exactly one of `text` or `resource_id`, `state?`, `timeout_ms?`, `poll_interval_ms?`
+    * Every step's `settle_ms` overrides the batch-level `settle_ms` (default `350`, clamped `0..=5000`) for non-wait steps.
+  * `settle_ms`: `u64?` (batch default for non-wait steps, default `350`, clamped `0..=5000`)
+  * `dry_run`: `bool?` (default: config `dry_run`, else `false`). Previews steps without touching the device and reports planned/blocked steps.
+  * `confirm`: `bool?` (default `false`) — execute even when a destructive-action rule would block a tap.
+  * `return_tree`: `bool?` (default `true`) — include the final pruned tree.
+  * `return_diff`: `bool?` (default `true`) — include a diff against the pre-batch tree.
+* **Guardrails:** Before a ref-based tap, the target node is inspected. A block is raised when its `text` or `content_desc` contains a case-insensitive `confirm_keywords` substring, or its `resource_id` matches a configured `confirm_resource_ids` glob. A blocked step reports the rule and the target's ref, class, text, content-desc, resource id, and bounds. Coordinate taps cannot be inspected and are allowed. Set `confirm_keywords: []` in config to disable keyword blocking.
+* **Behavior:** Validates all steps before execution, refreshes refs before every ref-based step, and executes steps in order. On success returns `Batch completed: N/N steps in <elapsed>.`, concise per-step summaries, the final pruned tree, and the diff. On failure returns a tool error containing `Batch aborted at step I/N: <error>`, the latest tree, and the diff; later steps are not executed. CLI: `phonecut batch --steps-json steps.json [--step '{"action":"tap","ref_id":1}'] [--device ID] [--settle-ms 350] [--dry-run] [--no-dry-run] [--confirm] [--no-tree] [--no-diff]`.
+
 ---
 
 ## 6. The 4-Stage UI-Tree Pruning Pipeline (`src/pruner/mod.rs`)
@@ -319,3 +367,65 @@ Raw `uiautomator` dumps often exceed 20,000 tokens. Apply these 4 deterministic 
    * Assign contiguous `[ref_id]` values `1..=N` in DFS pre-order to clickable nodes only; non-clickable nodes receive no ref.
    * Serialize a compact Markdown tree: one line per node, indented two spaces per depth with a `- ` marker, prefixed with `[ref_id] ` when clickable, then `class_name` and optional `text=...` / `content-desc=...` / `res=...` fields (JSON-escaped, omitted when empty or absent), `bounds="x1,y1,x2,y2"`, and the flags ` clickable`, ` enabled`, ` focused`, and ` checked=true|false` when set.
    * Emit the resulting `PrunedTree { root, refs, markdown }`; `refs` maps each ref id to its `Rect` for action resolution.
+
+## 7. Telemetry (`phonecut stats`)
+
+Every UI-tree dump and tool invocation is aggregated in `StatsStore` and
+persisted atomically to `$XDG_STATE_HOME/phonecut/stats.json` (schema version
+1). The store records:
+
+* `raw_bytes` / `pruned_bytes`: bytes of the raw XML/JSON dump vs the pruned
+  Markdown tree, summed across all dumps.
+* `tokens_saved`: `(raw_bytes - pruned_bytes) / 4` (4 chars/token heuristic).
+* `tool_counts`: invocation count per MCP tool name.
+* `settle_avg_ms`: mean settle delay actually slept across actions.
+* `last_updated`: unix seconds of the most recent record.
+
+`phonecut stats` prints a human summary; `phonecut stats --json` emits the
+`{"ok": true, "output": {...}}` envelope with the same fields.
+
+## 8. Doctor (`phonecut doctor`)
+
+`phonecut doctor` verifies the runtime environment and configuration:
+
+* `config: ok` plus the config source (file path or built-in defaults).
+* Config health: `settle_ms`, `allow_packages`, `deny_packages`,
+  `confirm_keywords` ranges, and deny/allow glob validity (`config validate`).
+* `adb`: presence and parsed version (`adb version`).
+* `simctl` / `idb`: presence on macOS.
+* `devices`: count and per-device platform + authorization state
+  (`device`/`offline`/`unauthorized`); `authorized` is true only for `device`.
+
+Human output is line-oriented; `phonecut doctor --json` emits the
+`{"ok": true, "output": {...}}` envelope with structured `config`, `tools`,
+and `devices` fields. The command exits nonzero when any required tool is
+missing or config validation fails.
+
+## 9. Settle profiles and idle detection
+
+Platform settle profiles replace the flat 350ms action delay:
+
+| Profile | Delay |
+|---|---|
+| `ios_simulator` | 150ms |
+| `android_usb` | 300ms |
+| `android_emulator` | 300ms |
+| `android_wireless` | 450ms |
+
+An explicit per-call `settle_ms` always wins. Config `settle_profile` may pin
+one of the four names or `config` (use `settle_ms` verbatim). The profile is
+otherwise detected from the device id: a 36-char UUID is iOS, `emulator-*` is
+an emulator, `host:port` is wireless adb, and everything else is USB.
+
+With `idle_detection` (default true), after the profile floor the executor
+polls pruned-tree hashes every 100ms until two consecutive hashes match, or
+`max_settle_ms` (default 3000) elapses. Set `idle_detection: false` to use only
+the floor delay.
+
+## 10. Token-budget CI gate
+
+`tests/fixtures` holds a 10-dump corpus (dense feeds, settings, forms, modals,
+webviews; Android XML + iOS JSON) and a `budget.json` manifest with per-fixture
+pruned-byte ceilings and a 70% mean-reduction target. `cargo test --test
+token_budget` verifies deterministic markdown/refs, per-fixture ceilings, and
+mean reduction; it is a required check in CI on stable and MSRV.

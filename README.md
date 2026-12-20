@@ -29,7 +29,7 @@
 
 Instead of burning tokens and seconds on raw screenshot loops, `phonecut` dumps native accessibility trees (`uiautomator` on Android, `idb` on iOS), slices away ~85% of layout bloat, assigns deterministic numeric `[ref_id]` aliases to interactive elements, and executes sub-second actions via MCP `stdio` tools or direct CLI commands.
 
-The MCP server exposes 8 tools:
+The MCP server exposes 13 tools:
 
 | Tool | Description |
 | :--- | :--- |
@@ -41,6 +41,9 @@ The MCP server exposes 8 tools:
 | `mobile_tap` | Taps (or long presses) a cached `[ref_id]` or explicit `(x, y)` coordinate. |
 | `mobile_input_text` | Focuses a `[ref_id]`, inputs escaped text, and optionally submits. |
 | `mobile_swipe_or_key` | Performs directional swipes (`up`, `down`, `left`, `right`) or hardware keys (`back`, `home`, `enter`). |
+| `mobile_scroll_to` | Swipes until a `text` or `resource_id` appears, bounded by `max_swipes` (default 5, max 15). |
+| `mobile_wait_for` | Waits until a text substring or `resource_id` appears/disappears, bounded by `timeout_ms` (default 5000, max 30000). |
+| `mobile_batch_actions` | Runs up to 10 ordered actions with per-step settle, destructive-tap guardrails, dry-run, and a consolidated final tree/diff. |
 
 ## ✦ Feature map
 
@@ -53,6 +56,11 @@ The MCP server exposes 8 tools:
 | **Stay Awake** | Keeps the screen on while the device is powered (`phonecut app stay-awake on|off`, `mobile_stay_awake`) so long agent runs don't hit the lock screen. |
 | **Frame Capture** | Short screencap bursts as image sequences (`phonecut frames`, `mobile_capture_frames`) for video/images the UI tree can't express; assemble with ffmpeg. |
 | **Shell** | rustyline based shell with persistent history and command name tab completion; MSRV CI job; gitleaks secret scanning. |
+| **Tree Diff & Action Follow-ups** | `phonecut tree --diff` / `mobile_get_ui_tree` with `diff_only` return only nodes changed since the last per-device snapshot (full-tree fallback on missing snapshots or >70% changes); `tap`/`type`/`swipe`/`key` accept `--tree` / `return_tree` to append a fresh tree after the action and `--settle-ms` to tune the wait (default 350, clamped 0..=5000). |
+| **Deterministic Waits** | `phonecut wait-for` / `mobile_wait_for` poll pruned trees until a text substring or resource id appears/disappears, with bounded timeouts and structured timeout diagnostics (foreground + final tree). |
+| **Batches & Guardrails** | `phonecut batch` / `mobile_batch_actions` run up to 10 ordered actions with per-step settle, abort on first failure, and one final tree/diff. Destructive taps (config `confirm_keywords`, default `pay`/`purchase`/`delete`/`transfer`/`send`, and optional `confirm_resource_ids` globs) are blocked with target details; `--dry-run` previews without touching the device and `confirm` bypasses a block deliberately. |
+| **Telemetry** | `phonecut stats` reports raw vs pruned bytes, estimated tokens saved, per-tool invocation counts, and average settle latency from `$XDG_STATE_HOME/phonecut/stats.json` (`--json` supported). |
+| **Doctor** | `phonecut doctor [--json]` verifies adb/simctl/idb, parsed adb version, per-device authorization state, config source, package allow/deny/confirm-keyword ranges, and deny/allow glob validity. |
 
 ## 📊 Measured token efficiency
 
@@ -67,6 +75,21 @@ The win is not only bytes: structural wrappers are flattened, labels are hoisted
 their clickable parents, and every interactive element gets a stable `[ref_id]` that
 `phonecut tap` / `phonecut type` can target without coordinates.
 
+The GA fixture corpus (`tests/fixtures`, 10 Android/iOS dumps) is measured in CI by
+`cargo test --test token_budget`: 151,564 raw bytes → 41,613 pruned bytes, a **72.5%
+mean byte reduction**, with per-fixture ceilings and deterministic refs. Token counts
+use the documented 4-bytes/token heuristic.
+
+## 🔒 Stability (1.0.0)
+
+As of 1.0.0 the following are stable under [Semantic Versioning](https://semver.org/):
+
+* MCP tool names, input schemas, and JSON-RPC envelopes — additive changes only in
+  1.x; breaking changes require 2.0.
+* CLI success/error envelopes (`{"ok":true,"output":...}` / `{"ok":false,"error":...}`).
+* Config keys and defaults — new keys are additive with safe defaults.
+* Pruned-tree markdown format and `[ref_id]` assignment order.
+
 
 ## ⚡ Quick start
 
@@ -79,7 +102,7 @@ their clickable parents, and every interactive element gets a stable `[ref_id]` 
 curl -fsSL https://raw.githubusercontent.com/bigwalkdoe/phonecut/main/install.sh | sh
 ```
 Installs the latest release binary to `~/.local/bin`. Override with
-`PHONECUT_INSTALL_DIR`, or pin a version with `PHONECUT_VERSION=v0.5.0`.
+`PHONECUT_INSTALL_DIR`, or pin a version with `PHONECUT_VERSION=v0.6.0`.
 
 Or with Homebrew:
 ```bash

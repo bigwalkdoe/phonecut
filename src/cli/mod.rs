@@ -34,15 +34,94 @@ enum Commands {
     Swipe {
         #[arg(value_enum)]
         direction: SwipeDir,
+        /// Append the fresh UI tree after the swipe.
+        #[arg(long)]
+        tree: bool,
+        /// Per-action settle delay in milliseconds (default 350, clamped 0..=5000).
+        #[arg(long)]
+        settle_ms: Option<u64>,
     },
     Key {
         #[arg(value_enum)]
         key: KeyName,
+        /// Append the fresh UI tree after the key press.
+        #[arg(long)]
+        tree: bool,
+        /// Per-action settle delay in milliseconds (default 350, clamped 0..=5000).
+        #[arg(long)]
+        settle_ms: Option<u64>,
+    },
+    #[command(name = "scroll-to")]
+    ScrollTo {
+        /// Text to find (case-insensitive exact match).
+        #[arg(long)]
+        text: Option<String>,
+        /// Resource id to find (exact match).
+        #[arg(long)]
+        resource_id: Option<String>,
+        /// Direction to swipe when the target is not visible.
+        #[arg(value_enum, default_value = "down")]
+        direction: SwipeDir,
+        /// Maximum swipes before giving up (default 5, max 15).
+        #[arg(long, default_value_t = 5)]
+        max_swipes: u32,
+        /// Settle delay after each swipe in milliseconds.
+        #[arg(long)]
+        settle_ms: Option<u64>,
+    },
+    #[command(name = "wait-for")]
+    WaitFor {
+        /// Text to wait for (case-insensitive substring).
+        #[arg(long)]
+        text: Option<String>,
+        /// Resource id to wait for (exact match).
+        #[arg(long)]
+        resource_id: Option<String>,
+        /// Wait until visible (default) or gone.
+        #[arg(long, value_enum, default_value = "visible")]
+        state: WaitForState,
+        /// Maximum wait in milliseconds (default 5000, max 30000).
+        #[arg(long, default_value_t = 5000)]
+        timeout_ms: u64,
+        /// Poll interval in milliseconds (default 250).
+        #[arg(long, default_value_t = 250)]
+        poll_interval_ms: u64,
+        /// Do not append the final tree.
+        #[arg(long)]
+        no_tree: bool,
+    },
+    #[command(name = "batch")]
+    Batch {
+        /// JSON file (or "-" for stdin) with {"steps":[...]} or a steps array.
+        #[arg(long)]
+        steps_json: Option<String>,
+        /// Inline JSON step object; repeatable and appended to --steps-json.
+        #[arg(long = "step", value_name = "JSON")]
+        step: Vec<String>,
+        /// Default settle delay for non-wait steps (default 350, clamped 0..=5000).
+        #[arg(long)]
+        settle_ms: Option<u64>,
+        /// Preview without executing; report planned/blocked steps.
+        #[arg(long)]
+        dry_run: bool,
+        /// Execute even when a destructive-action rule would block a tap.
+        #[arg(long)]
+        confirm: bool,
+        /// Override `dry_run` in config and execute.
+        #[arg(long)]
+        no_dry_run: bool,
+        /// Omit the final tree from the output.
+        #[arg(long)]
+        no_tree: bool,
+        /// Omit the diff against the pre-batch tree.
+        #[arg(long)]
+        no_diff: bool,
     },
     Config {
         #[command(subcommand)]
         command: ConfigCmd,
     },
+    Stats,
     Refs {
         #[command(subcommand)]
         command: RefsCmd,
@@ -56,9 +135,18 @@ enum Commands {
         include_non_interactive: bool,
         #[arg(long)]
         refs: bool,
+        /// Print only nodes changed since the previous tree for this device.
+        #[arg(long)]
+        diff: bool,
     },
     Tap {
         ref_id: u32,
+        /// Append the fresh UI tree after the tap.
+        #[arg(long)]
+        tree: bool,
+        /// Per-action settle delay in milliseconds (default 350, clamped 0..=5000).
+        #[arg(long)]
+        settle_ms: Option<u64>,
     },
     #[command(name = "type")]
     Type {
@@ -66,6 +154,12 @@ enum Commands {
         text: String,
         #[arg(long)]
         submit: bool,
+        /// Append the fresh UI tree after typing.
+        #[arg(long)]
+        tree: bool,
+        /// Per-action settle delay in milliseconds (default 350, clamped 0..=5000).
+        #[arg(long)]
+        settle_ms: Option<u64>,
     },
     App {
         #[command(subcommand)]
@@ -147,6 +241,21 @@ impl SwipeDir {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, clap::ValueEnum)]
+pub enum WaitForState {
+    Visible,
+    Gone,
+}
+
+impl WaitForState {
+    pub fn as_arg(self) -> &'static str {
+        match self {
+            Self::Visible => "visible",
+            Self::Gone => "gone",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, clap::ValueEnum)]
 pub enum KeyName {
     Back,
     Home,
@@ -187,26 +296,117 @@ pub async fn run() -> Result<()> {
     match command {
         Commands::Serve => commands::cmd_serve().await,
         Commands::Install => commands::cmd_install(),
-        Commands::Doctor => commands::cmd_doctor().await,
+        Commands::Doctor => commands::cmd_doctor(json).await,
         Commands::Devices => commands::cmd_devices(json).await,
         Commands::Completions { shell } => commands::cmd_completions(shell).await,
-        Commands::Swipe { direction } => {
-            commands::cmd_swipe(device.as_deref(), direction, json).await
+        Commands::Swipe {
+            direction,
+            tree,
+            settle_ms,
+        } => commands::cmd_swipe(device.as_deref(), direction, tree, settle_ms, json).await,
+        Commands::Key {
+            key,
+            tree,
+            settle_ms,
+        } => commands::cmd_key(device.as_deref(), key, tree, settle_ms, json).await,
+        Commands::ScrollTo {
+            text,
+            resource_id,
+            direction,
+            max_swipes,
+            settle_ms,
+        } => {
+            commands::cmd_scroll_to(
+                device.as_deref(),
+                text,
+                resource_id,
+                direction,
+                max_swipes,
+                settle_ms,
+                json,
+            )
+            .await
         }
-        Commands::Key { key } => commands::cmd_key(device.as_deref(), key, json).await,
+        Commands::WaitFor {
+            text,
+            resource_id,
+            state,
+            timeout_ms,
+            poll_interval_ms,
+            no_tree,
+        } => {
+            commands::cmd_wait_for(
+                device.as_deref(),
+                commands::WaitForRequest {
+                    text,
+                    resource_id,
+                    state,
+                    timeout_ms,
+                    poll_interval_ms,
+                    no_tree,
+                },
+                json,
+            )
+            .await
+        }
+        Commands::Batch {
+            steps_json,
+            step,
+            settle_ms,
+            dry_run,
+            confirm,
+            no_dry_run,
+            no_tree,
+            no_diff,
+        } => {
+            commands::cmd_batch(
+                device.as_deref(),
+                commands::BatchRequest {
+                    steps_json,
+                    step,
+                    settle_ms,
+                    dry_run,
+                    confirm,
+                    no_dry_run,
+                    no_tree,
+                    no_diff,
+                },
+                json,
+            )
+            .await
+        }
         Commands::Config { command } => commands::cmd_config(command).await,
+        Commands::Stats => commands::cmd_stats(json).await,
         Commands::Refs { command } => commands::cmd_refs(command, json).await,
         Commands::Shell { device } => commands::cmd_shell(device).await,
         Commands::Tree {
             include_non_interactive,
             refs,
-        } => commands::cmd_tree(device.as_deref(), include_non_interactive, json, refs).await,
-        Commands::Tap { ref_id } => commands::cmd_tap(device.as_deref(), ref_id, json).await,
+            diff,
+        } => commands::cmd_tree(device.as_deref(), include_non_interactive, json, refs, diff).await,
+        Commands::Tap {
+            ref_id,
+            tree,
+            settle_ms,
+        } => commands::cmd_tap(device.as_deref(), ref_id, tree, settle_ms, json).await,
         Commands::Type {
             ref_id,
             text,
             submit,
-        } => commands::cmd_type(device.as_deref(), ref_id, &text, submit, json).await,
+            tree,
+            settle_ms,
+        } => {
+            commands::cmd_type(
+                device.as_deref(),
+                ref_id,
+                &text,
+                submit,
+                tree,
+                settle_ms,
+                json,
+            )
+            .await
+        }
         Commands::App { action } => commands::cmd_app(device.as_deref(), action, json).await,
         Commands::Screenshot {
             output,
@@ -234,7 +434,10 @@ pub async fn run() -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{AppActionCmd, Cli, Commands, ConfigCmd, KeyName, OnOff, RefsCmd, Shell, SwipeDir};
+    use super::{
+        AppActionCmd, Cli, Commands, ConfigCmd, KeyName, OnOff, RefsCmd, Shell, SwipeDir,
+        WaitForState,
+    };
     use clap::Parser;
     use std::path::PathBuf;
 
@@ -264,14 +467,19 @@ mod tests {
             Cli::try_parse_from(["phonecut", "tree"]).unwrap().command,
             Commands::Tree {
                 include_non_interactive: false,
-                refs: false
+                refs: false,
+                diff: false
             }
         );
         assert_eq!(
             Cli::try_parse_from(["phonecut", "tap", "3"])
                 .unwrap()
                 .command,
-            Commands::Tap { ref_id: 3 }
+            Commands::Tap {
+                ref_id: 3,
+                tree: false,
+                settle_ms: None
+            }
         );
         assert_eq!(
             Cli::try_parse_from(["phonecut", "type", "3", "hello", "--submit"])
@@ -280,7 +488,9 @@ mod tests {
             Commands::Type {
                 ref_id: 3,
                 text: "hello".to_string(),
-                submit: true
+                submit: true,
+                tree: false,
+                settle_ms: None
             }
         );
         assert_eq!(
@@ -366,14 +576,20 @@ mod tests {
                 .unwrap()
                 .command,
             Commands::Swipe {
-                direction: SwipeDir::Up
+                direction: SwipeDir::Up,
+                tree: false,
+                settle_ms: None
             }
         );
         assert_eq!(
             Cli::try_parse_from(["phonecut", "key", "back"])
                 .unwrap()
                 .command,
-            Commands::Key { key: KeyName::Back }
+            Commands::Key {
+                key: KeyName::Back,
+                tree: false,
+                settle_ms: None
+            }
         );
     }
 
@@ -425,22 +641,209 @@ mod tests {
     }
 
     #[test]
-    fn cli_parses_tree_refs_flag() {
+    fn cli_parses_tree_refs_and_diff_flags() {
         assert_eq!(
             Cli::try_parse_from(["phonecut", "tree", "--refs"])
                 .unwrap()
                 .command,
             Commands::Tree {
                 include_non_interactive: false,
-                refs: true
+                refs: true,
+                diff: false
+            }
+        );
+        assert_eq!(
+            Cli::try_parse_from(["phonecut", "tree", "--diff"])
+                .unwrap()
+                .command,
+            Commands::Tree {
+                include_non_interactive: false,
+                refs: false,
+                diff: true
             }
         );
         assert_eq!(
             Cli::try_parse_from(["phonecut", "tree"]).unwrap().command,
             Commands::Tree {
                 include_non_interactive: false,
-                refs: false
+                refs: false,
+                diff: false
             }
+        );
+    }
+
+    #[test]
+    fn cli_parses_action_tree_and_settle_flags() {
+        assert_eq!(
+            Cli::try_parse_from(["phonecut", "tap", "3", "--tree", "--settle-ms", "100"])
+                .unwrap()
+                .command,
+            Commands::Tap {
+                ref_id: 3,
+                tree: true,
+                settle_ms: Some(100)
+            }
+        );
+        assert_eq!(
+            Cli::try_parse_from(["phonecut", "type", "3", "hi", "--tree", "--settle-ms", "0"])
+                .unwrap()
+                .command,
+            Commands::Type {
+                ref_id: 3,
+                text: "hi".to_string(),
+                submit: false,
+                tree: true,
+                settle_ms: Some(0)
+            }
+        );
+        assert_eq!(
+            Cli::try_parse_from(["phonecut", "swipe", "up", "--tree"])
+                .unwrap()
+                .command,
+            Commands::Swipe {
+                direction: SwipeDir::Up,
+                tree: true,
+                settle_ms: None
+            }
+        );
+        assert_eq!(
+            Cli::try_parse_from(["phonecut", "key", "back", "--settle-ms", "250"])
+                .unwrap()
+                .command,
+            Commands::Key {
+                key: KeyName::Back,
+                tree: false,
+                settle_ms: Some(250)
+            }
+        );
+    }
+
+    #[test]
+    fn cli_parses_scroll_to() {
+        assert_eq!(
+            Cli::try_parse_from([
+                "phonecut",
+                "scroll-to",
+                "--text",
+                "Save",
+                "--max-swipes",
+                "3",
+                "--settle-ms",
+                "0"
+            ])
+            .unwrap()
+            .command,
+            Commands::ScrollTo {
+                text: Some("Save".to_string()),
+                resource_id: None,
+                direction: SwipeDir::Down,
+                max_swipes: 3,
+                settle_ms: Some(0)
+            }
+        );
+        assert_eq!(
+            Cli::try_parse_from(["phonecut", "scroll-to", "--resource-id", "com.example:save"])
+                .unwrap()
+                .command,
+            Commands::ScrollTo {
+                text: None,
+                resource_id: Some("com.example:save".to_string()),
+                direction: SwipeDir::Down,
+                max_swipes: 5,
+                settle_ms: None
+            }
+        );
+    }
+
+    #[test]
+    fn cli_parses_wait_for() {
+        assert_eq!(
+            Cli::try_parse_from([
+                "phonecut",
+                "wait-for",
+                "--text",
+                "Save",
+                "--timeout-ms",
+                "1000",
+                "--poll-interval-ms",
+                "50"
+            ])
+            .unwrap()
+            .command,
+            Commands::WaitFor {
+                text: Some("Save".to_string()),
+                resource_id: None,
+                state: WaitForState::Visible,
+                timeout_ms: 1000,
+                poll_interval_ms: 50,
+                no_tree: false
+            }
+        );
+        assert_eq!(
+            Cli::try_parse_from([
+                "phonecut",
+                "wait-for",
+                "--resource-id",
+                "com.example:save",
+                "--state",
+                "gone",
+                "--no-tree"
+            ])
+            .unwrap()
+            .command,
+            Commands::WaitFor {
+                text: None,
+                resource_id: Some("com.example:save".to_string()),
+                state: WaitForState::Gone,
+                timeout_ms: 5000,
+                poll_interval_ms: 250,
+                no_tree: true
+            }
+        );
+    }
+
+    #[test]
+    fn cli_parses_batch() {
+        assert_eq!(
+            Cli::try_parse_from([
+                "phonecut",
+                "batch",
+                "--steps-json",
+                "steps.json",
+                "--step",
+                r#"{"action":"tap","ref_id":1}"#,
+                "--settle-ms",
+                "0",
+                "--dry-run",
+                "--confirm",
+                "--no-diff",
+            ])
+            .unwrap()
+            .command,
+            Commands::Batch {
+                steps_json: Some("steps.json".to_string()),
+                step: vec![r#"{"action":"tap","ref_id":1}"#.to_string()],
+                settle_ms: Some(0),
+                dry_run: true,
+                confirm: true,
+                no_dry_run: false,
+                no_tree: false,
+                no_diff: true,
+            }
+        );
+    }
+
+    #[test]
+    fn cli_parses_stats() {
+        assert_eq!(
+            Cli::try_parse_from(["phonecut", "stats"]).unwrap().command,
+            Commands::Stats
+        );
+        assert_eq!(
+            Cli::try_parse_from(["phonecut", "stats", "--json"])
+                .unwrap()
+                .command,
+            Commands::Stats
         );
     }
 

@@ -1,0 +1,1014 @@
+{
+  "root": {
+    "type": "XCUIElementTypeWindow",
+    "name": "Feed",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "width": 390,
+      "height": 844
+    },
+    "children": [
+      {
+        "type": "XCUIElementTypeCell",
+        "name": "Card 0",
+        "frame": {
+          "x": 0,
+          "y": 10,
+          "width": 390,
+          "height": 40
+        },
+        "children": [
+          {
+            "type": "XCUIElementTypeStaticText",
+            "name": "title",
+            "frame": {
+              "x": 10,
+              "y": 12,
+              "width": 370,
+              "height": 18
+            },
+            "value": "Feed item 0 headline with enough text to increase the raw byte count",
+            "children": []
+          },
+          {
+            "type": "XCUIElementTypeButton",
+            "name": "like",
+            "frame": {
+              "x": 10,
+              "y": 32,
+              "width": 80,
+              "height": 16
+            },
+            "value": "Like",
+            "accessible": true,
+            "children": []
+          },
+          {
+            "type": "XCUIElementTypeButton",
+            "name": "share",
+            "frame": {
+              "x": 100,
+              "y": 32,
+              "width": 80,
+              "height": 16
+            },
+            "value": "Share",
+            "accessible": true,
+            "children": []
+          }
+        ]
+      },
+      {
+        "type": "XCUIElementTypeCell",
+        "name": "Card 1",
+        "frame": {
+          "x": 0,
+          "y": 50,
+          "width": 390,
+          "height": 40
+        },
+        "children": [
+          {
+            "type": "XCUIElementTypeStaticText",
+            "name": "title",
+            "frame": {
+              "x": 10,
+              "y": 52,
+              "width": 370,
+              "height": 18
+            },
+            "value": "Feed item 1 headline with enough text to increase the raw byte count",
+            "children": []
+          },
+          {
+            "type": "XCUIElementTypeButton",
+            "name": "like",
+            "frame": {
+              "x": 10,
+              "y": 72,
+              "width": 80,
+              "height": 16
+            },
+            "value": "Like",
+            "accessible": true,
+            "children": []
+          },
+          {
+            "type": "XCUIElementTypeButton",
+            "name": "share",
+            "frame": {
+              "x": 100,
+              "y": 72,
+              "width": 80,
+              "height": 16
+            },
+            "value": "Share",
+            "accessible": true,
+            "children": []
+          }
+        ]
+      },
+      {
+        "type": "XCUIElementTypeCell",
+        "name": "Card 2",
+        "frame": {
+          "x": 0,
+          "y": 90,
+          "width": 390,
+          "height": 40
+        },
+        "children": [
+          {
+            "type": "XCUIElementTypeStaticText",
+            "name": "title",
+            "frame": {
+              "x": 10,
+              "y": 92,
+              "width": 370,
+              "height": 18
+            },
+            "value": "Feed item 2 headline with enough text to increase the raw byte count",
+            "children": []
+          },
+          {
+            "type": "XCUIElementTypeButton",
+            "name": "like",
+            "frame": {
+              "x": 10,
+              "y": 112,
+              "width": 80,
+              "height": 16
+            },
+            "value": "Like",
+            "accessible": true,
+            "children": []
+          },
+          {
+            "type": "XCUIElementTypeButton",
+            "name": "share",
+            "frame": {
+              "x": 100,
+              "y": 112,
+              "width": 80,
+              "height": 16
+            },
+            "value": "Share",
+            "accessible": true,
+            "children": []
+          }
+        ]
+      },
+      {
+        "type": "XCUIElementTypeCell",
+        "name": "Card 3",
+        "frame": {
+          "x": 0,
+          "y": 130,
+          "width": 390,
+          "height": 40
+        },
+        "children": [
+          {
+            "type": "XCUIElementTypeStaticText",
+            "name": "title",
+            "frame": {
+              "x": 10,
+              "y": 132,
+              "width": 370,
+              "height": 18
+            },
+            "value": "Feed item 3 headline with enough text to increase the raw byte count",
+            "children": []
+          },
+          {
+            "type": "XCUIElementTypeButton",
+            "name": "like",
+            "frame": {
+              "x": 10,
+              "y": 152,
+              "width": 80,
+              "height": 16
+            },
+            "value": "Like",
+            "accessible": true,
+            "children": []
+          },
+          {
+            "type": "XCUIElementTypeButton",
+            "name": "share",
+            "frame": {
+              "x": 100,
+              "y": 152,
+              "width": 80,
+              "height": 16
+            },
+            "value": "Share",
+            "accessible": true,
+            "children": []
+          }
+        ]
+      },
+      {
+        "type": "XCUIElementTypeCell",
+        "name": "Card 4",
+        "frame": {
+          "x": 0,
+          "y": 170,
+          "width": 390,
+          "height": 40
+        },
+        "children": [
+          {
+            "type": "XCUIElementTypeStaticText",
+            "name": "title",
+            "frame": {
+              "x": 10,
+              "y": 172,
+              "width": 370,
+              "height": 18
+            },
+            "value": "Feed item 4 headline with enough text to increase the raw byte count",
+            "children": []
+          },
+          {
+            "type": "XCUIElementTypeButton",
+            "name": "like",
+            "frame": {
+              "x": 10,
+              "y": 192,
+              "width": 80,
+              "height": 16
+            },
+            "value": "Like",
+            "accessible": true,
+            "children": []
+          },
+          {
+            "type": "XCUIElementTypeButton",
+            "name": "share",
+            "frame": {
+              "x": 100,
+              "y": 192,
+              "width": 80,
+              "height": 16
+            },
+            "value": "Share",
+            "accessible": true,
+            "children": []
+          }
+        ]
+      },
+      {
+        "type": "XCUIElementTypeCell",
+        "name": "Card 5",
+        "frame": {
+          "x": 0,
+          "y": 210,
+          "width": 390,
+          "height": 40
+        },
+        "children": [
+          {
+            "type": "XCUIElementTypeStaticText",
+            "name": "title",
+            "frame": {
+              "x": 10,
+              "y": 212,
+              "width": 370,
+              "height": 18
+            },
+            "value": "Feed item 5 headline with enough text to increase the raw byte count",
+            "children": []
+          },
+          {
+            "type": "XCUIElementTypeButton",
+            "name": "like",
+            "frame": {
+              "x": 10,
+              "y": 232,
+              "width": 80,
+              "height": 16
+            },
+            "value": "Like",
+            "accessible": true,
+            "children": []
+          },
+          {
+            "type": "XCUIElementTypeButton",
+            "name": "share",
+            "frame": {
+              "x": 100,
+              "y": 232,
+              "width": 80,
+              "height": 16
+            },
+            "value": "Share",
+            "accessible": true,
+            "children": []
+          }
+        ]
+      },
+      {
+        "type": "XCUIElementTypeCell",
+        "name": "Card 6",
+        "frame": {
+          "x": 0,
+          "y": 250,
+          "width": 390,
+          "height": 40
+        },
+        "children": [
+          {
+            "type": "XCUIElementTypeStaticText",
+            "name": "title",
+            "frame": {
+              "x": 10,
+              "y": 252,
+              "width": 370,
+              "height": 18
+            },
+            "value": "Feed item 6 headline with enough text to increase the raw byte count",
+            "children": []
+          },
+          {
+            "type": "XCUIElementTypeButton",
+            "name": "like",
+            "frame": {
+              "x": 10,
+              "y": 272,
+              "width": 80,
+              "height": 16
+            },
+            "value": "Like",
+            "accessible": true,
+            "children": []
+          },
+          {
+            "type": "XCUIElementTypeButton",
+            "name": "share",
+            "frame": {
+              "x": 100,
+              "y": 272,
+              "width": 80,
+              "height": 16
+            },
+            "value": "Share",
+            "accessible": true,
+            "children": []
+          }
+        ]
+      },
+      {
+        "type": "XCUIElementTypeCell",
+        "name": "Card 7",
+        "frame": {
+          "x": 0,
+          "y": 290,
+          "width": 390,
+          "height": 40
+        },
+        "children": [
+          {
+            "type": "XCUIElementTypeStaticText",
+            "name": "title",
+            "frame": {
+              "x": 10,
+              "y": 292,
+              "width": 370,
+              "height": 18
+            },
+            "value": "Feed item 7 headline with enough text to increase the raw byte count",
+            "children": []
+          },
+          {
+            "type": "XCUIElementTypeButton",
+            "name": "like",
+            "frame": {
+              "x": 10,
+              "y": 312,
+              "width": 80,
+              "height": 16
+            },
+            "value": "Like",
+            "accessible": true,
+            "children": []
+          },
+          {
+            "type": "XCUIElementTypeButton",
+            "name": "share",
+            "frame": {
+              "x": 100,
+              "y": 312,
+              "width": 80,
+              "height": 16
+            },
+            "value": "Share",
+            "accessible": true,
+            "children": []
+          }
+        ]
+      },
+      {
+        "type": "XCUIElementTypeCell",
+        "name": "Card 8",
+        "frame": {
+          "x": 0,
+          "y": 330,
+          "width": 390,
+          "height": 40
+        },
+        "children": [
+          {
+            "type": "XCUIElementTypeStaticText",
+            "name": "title",
+            "frame": {
+              "x": 10,
+              "y": 332,
+              "width": 370,
+              "height": 18
+            },
+            "value": "Feed item 8 headline with enough text to increase the raw byte count",
+            "children": []
+          },
+          {
+            "type": "XCUIElementTypeButton",
+            "name": "like",
+            "frame": {
+              "x": 10,
+              "y": 352,
+              "width": 80,
+              "height": 16
+            },
+            "value": "Like",
+            "accessible": true,
+            "children": []
+          },
+          {
+            "type": "XCUIElementTypeButton",
+            "name": "share",
+            "frame": {
+              "x": 100,
+              "y": 352,
+              "width": 80,
+              "height": 16
+            },
+            "value": "Share",
+            "accessible": true,
+            "children": []
+          }
+        ]
+      },
+      {
+        "type": "XCUIElementTypeCell",
+        "name": "Card 9",
+        "frame": {
+          "x": 0,
+          "y": 370,
+          "width": 390,
+          "height": 40
+        },
+        "children": [
+          {
+            "type": "XCUIElementTypeStaticText",
+            "name": "title",
+            "frame": {
+              "x": 10,
+              "y": 372,
+              "width": 370,
+              "height": 18
+            },
+            "value": "Feed item 9 headline with enough text to increase the raw byte count",
+            "children": []
+          },
+          {
+            "type": "XCUIElementTypeButton",
+            "name": "like",
+            "frame": {
+              "x": 10,
+              "y": 392,
+              "width": 80,
+              "height": 16
+            },
+            "value": "Like",
+            "accessible": true,
+            "children": []
+          },
+          {
+            "type": "XCUIElementTypeButton",
+            "name": "share",
+            "frame": {
+              "x": 100,
+              "y": 392,
+              "width": 80,
+              "height": 16
+            },
+            "value": "Share",
+            "accessible": true,
+            "children": []
+          }
+        ]
+      },
+      {
+        "type": "XCUIElementTypeCell",
+        "name": "Card 10",
+        "frame": {
+          "x": 0,
+          "y": 410,
+          "width": 390,
+          "height": 40
+        },
+        "children": [
+          {
+            "type": "XCUIElementTypeStaticText",
+            "name": "title",
+            "frame": {
+              "x": 10,
+              "y": 412,
+              "width": 370,
+              "height": 18
+            },
+            "value": "Feed item 10 headline with enough text to increase the raw byte count",
+            "children": []
+          },
+          {
+            "type": "XCUIElementTypeButton",
+            "name": "like",
+            "frame": {
+              "x": 10,
+              "y": 432,
+              "width": 80,
+              "height": 16
+            },
+            "value": "Like",
+            "accessible": true,
+            "children": []
+          },
+          {
+            "type": "XCUIElementTypeButton",
+            "name": "share",
+            "frame": {
+              "x": 100,
+              "y": 432,
+              "width": 80,
+              "height": 16
+            },
+            "value": "Share",
+            "accessible": true,
+            "children": []
+          }
+        ]
+      },
+      {
+        "type": "XCUIElementTypeCell",
+        "name": "Card 11",
+        "frame": {
+          "x": 0,
+          "y": 450,
+          "width": 390,
+          "height": 40
+        },
+        "children": [
+          {
+            "type": "XCUIElementTypeStaticText",
+            "name": "title",
+            "frame": {
+              "x": 10,
+              "y": 452,
+              "width": 370,
+              "height": 18
+            },
+            "value": "Feed item 11 headline with enough text to increase the raw byte count",
+            "children": []
+          },
+          {
+            "type": "XCUIElementTypeButton",
+            "name": "like",
+            "frame": {
+              "x": 10,
+              "y": 472,
+              "width": 80,
+              "height": 16
+            },
+            "value": "Like",
+            "accessible": true,
+            "children": []
+          },
+          {
+            "type": "XCUIElementTypeButton",
+            "name": "share",
+            "frame": {
+              "x": 100,
+              "y": 472,
+              "width": 80,
+              "height": 16
+            },
+            "value": "Share",
+            "accessible": true,
+            "children": []
+          }
+        ]
+      },
+      {
+        "type": "XCUIElementTypeCell",
+        "name": "Card 12",
+        "frame": {
+          "x": 0,
+          "y": 490,
+          "width": 390,
+          "height": 40
+        },
+        "children": [
+          {
+            "type": "XCUIElementTypeStaticText",
+            "name": "title",
+            "frame": {
+              "x": 10,
+              "y": 492,
+              "width": 370,
+              "height": 18
+            },
+            "value": "Feed item 12 headline with enough text to increase the raw byte count",
+            "children": []
+          },
+          {
+            "type": "XCUIElementTypeButton",
+            "name": "like",
+            "frame": {
+              "x": 10,
+              "y": 512,
+              "width": 80,
+              "height": 16
+            },
+            "value": "Like",
+            "accessible": true,
+            "children": []
+          },
+          {
+            "type": "XCUIElementTypeButton",
+            "name": "share",
+            "frame": {
+              "x": 100,
+              "y": 512,
+              "width": 80,
+              "height": 16
+            },
+            "value": "Share",
+            "accessible": true,
+            "children": []
+          }
+        ]
+      },
+      {
+        "type": "XCUIElementTypeCell",
+        "name": "Card 13",
+        "frame": {
+          "x": 0,
+          "y": 530,
+          "width": 390,
+          "height": 40
+        },
+        "children": [
+          {
+            "type": "XCUIElementTypeStaticText",
+            "name": "title",
+            "frame": {
+              "x": 10,
+              "y": 532,
+              "width": 370,
+              "height": 18
+            },
+            "value": "Feed item 13 headline with enough text to increase the raw byte count",
+            "children": []
+          },
+          {
+            "type": "XCUIElementTypeButton",
+            "name": "like",
+            "frame": {
+              "x": 10,
+              "y": 552,
+              "width": 80,
+              "height": 16
+            },
+            "value": "Like",
+            "accessible": true,
+            "children": []
+          },
+          {
+            "type": "XCUIElementTypeButton",
+            "name": "share",
+            "frame": {
+              "x": 100,
+              "y": 552,
+              "width": 80,
+              "height": 16
+            },
+            "value": "Share",
+            "accessible": true,
+            "children": []
+          }
+        ]
+      },
+      {
+        "type": "XCUIElementTypeCell",
+        "name": "Card 14",
+        "frame": {
+          "x": 0,
+          "y": 570,
+          "width": 390,
+          "height": 40
+        },
+        "children": [
+          {
+            "type": "XCUIElementTypeStaticText",
+            "name": "title",
+            "frame": {
+              "x": 10,
+              "y": 572,
+              "width": 370,
+              "height": 18
+            },
+            "value": "Feed item 14 headline with enough text to increase the raw byte count",
+            "children": []
+          },
+          {
+            "type": "XCUIElementTypeButton",
+            "name": "like",
+            "frame": {
+              "x": 10,
+              "y": 592,
+              "width": 80,
+              "height": 16
+            },
+            "value": "Like",
+            "accessible": true,
+            "children": []
+          },
+          {
+            "type": "XCUIElementTypeButton",
+            "name": "share",
+            "frame": {
+              "x": 100,
+              "y": 592,
+              "width": 80,
+              "height": 16
+            },
+            "value": "Share",
+            "accessible": true,
+            "children": []
+          }
+        ]
+      },
+      {
+        "type": "XCUIElementTypeCell",
+        "name": "Card 15",
+        "frame": {
+          "x": 0,
+          "y": 610,
+          "width": 390,
+          "height": 40
+        },
+        "children": [
+          {
+            "type": "XCUIElementTypeStaticText",
+            "name": "title",
+            "frame": {
+              "x": 10,
+              "y": 612,
+              "width": 370,
+              "height": 18
+            },
+            "value": "Feed item 15 headline with enough text to increase the raw byte count",
+            "children": []
+          },
+          {
+            "type": "XCUIElementTypeButton",
+            "name": "like",
+            "frame": {
+              "x": 10,
+              "y": 632,
+              "width": 80,
+              "height": 16
+            },
+            "value": "Like",
+            "accessible": true,
+            "children": []
+          },
+          {
+            "type": "XCUIElementTypeButton",
+            "name": "share",
+            "frame": {
+              "x": 100,
+              "y": 632,
+              "width": 80,
+              "height": 16
+            },
+            "value": "Share",
+            "accessible": true,
+            "children": []
+          }
+        ]
+      },
+      {
+        "type": "XCUIElementTypeCell",
+        "name": "Card 16",
+        "frame": {
+          "x": 0,
+          "y": 650,
+          "width": 390,
+          "height": 40
+        },
+        "children": [
+          {
+            "type": "XCUIElementTypeStaticText",
+            "name": "title",
+            "frame": {
+              "x": 10,
+              "y": 652,
+              "width": 370,
+              "height": 18
+            },
+            "value": "Feed item 16 headline with enough text to increase the raw byte count",
+            "children": []
+          },
+          {
+            "type": "XCUIElementTypeButton",
+            "name": "like",
+            "frame": {
+              "x": 10,
+              "y": 672,
+              "width": 80,
+              "height": 16
+            },
+            "value": "Like",
+            "accessible": true,
+            "children": []
+          },
+          {
+            "type": "XCUIElementTypeButton",
+            "name": "share",
+            "frame": {
+              "x": 100,
+              "y": 672,
+              "width": 80,
+              "height": 16
+            },
+            "value": "Share",
+            "accessible": true,
+            "children": []
+          }
+        ]
+      },
+      {
+        "type": "XCUIElementTypeCell",
+        "name": "Card 17",
+        "frame": {
+          "x": 0,
+          "y": 690,
+          "width": 390,
+          "height": 40
+        },
+        "children": [
+          {
+            "type": "XCUIElementTypeStaticText",
+            "name": "title",
+            "frame": {
+              "x": 10,
+              "y": 692,
+              "width": 370,
+              "height": 18
+            },
+            "value": "Feed item 17 headline with enough text to increase the raw byte count",
+            "children": []
+          },
+          {
+            "type": "XCUIElementTypeButton",
+            "name": "like",
+            "frame": {
+              "x": 10,
+              "y": 712,
+              "width": 80,
+              "height": 16
+            },
+            "value": "Like",
+            "accessible": true,
+            "children": []
+          },
+          {
+            "type": "XCUIElementTypeButton",
+            "name": "share",
+            "frame": {
+              "x": 100,
+              "y": 712,
+              "width": 80,
+              "height": 16
+            },
+            "value": "Share",
+            "accessible": true,
+            "children": []
+          }
+        ]
+      },
+      {
+        "type": "XCUIElementTypeCell",
+        "name": "Card 18",
+        "frame": {
+          "x": 0,
+          "y": 730,
+          "width": 390,
+          "height": 40
+        },
+        "children": [
+          {
+            "type": "XCUIElementTypeStaticText",
+            "name": "title",
+            "frame": {
+              "x": 10,
+              "y": 732,
+              "width": 370,
+              "height": 18
+            },
+            "value": "Feed item 18 headline with enough text to increase the raw byte count",
+            "children": []
+          },
+          {
+            "type": "XCUIElementTypeButton",
+            "name": "like",
+            "frame": {
+              "x": 10,
+              "y": 752,
+              "width": 80,
+              "height": 16
+            },
+            "value": "Like",
+            "accessible": true,
+            "children": []
+          },
+          {
+            "type": "XCUIElementTypeButton",
+            "name": "share",
+            "frame": {
+              "x": 100,
+              "y": 752,
+              "width": 80,
+              "height": 16
+            },
+            "value": "Share",
+            "accessible": true,
+            "children": []
+          }
+        ]
+      },
+      {
+        "type": "XCUIElementTypeCell",
+        "name": "Card 19",
+        "frame": {
+          "x": 0,
+          "y": 770,
+          "width": 390,
+          "height": 40
+        },
+        "children": [
+          {
+            "type": "XCUIElementTypeStaticText",
+            "name": "title",
+            "frame": {
+              "x": 10,
+              "y": 772,
+              "width": 370,
+              "height": 18
+            },
+            "value": "Feed item 19 headline with enough text to increase the raw byte count",
+            "children": []
+          },
+          {
+            "type": "XCUIElementTypeButton",
+            "name": "like",
+            "frame": {
+              "x": 10,
+              "y": 792,
+              "width": 80,
+              "height": 16
+            },
+            "value": "Like",
+            "accessible": true,
+            "children": []
+          },
+          {
+            "type": "XCUIElementTypeButton",
+            "name": "share",
+            "frame": {
+              "x": 100,
+              "y": 792,
+              "width": 80,
+              "height": 16
+            },
+            "value": "Share",
+            "accessible": true,
+            "children": []
+          }
+        ]
+      }
+    ]
+  }
+}

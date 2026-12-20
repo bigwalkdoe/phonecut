@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<hierarchy rotation="0">
+<node index="999" text="" resource-id="" class="android.widget.ScrollView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[0,0][1080,1920]">
+<node index="0" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[0,20][1080,110]">
+<node index="1" text="Field label 0" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,28][400,60]" />
+<node index="2" text="value0@example.com" resource-id="com.example:id/field_0" class="android.widget.EditText" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[24,64][1000,104]" />
+</node>
+<node index="3" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[0,120][1080,210]">
+<node index="4" text="Field label 1" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,128][400,160]" />
+<node index="5" text="value1@example.com" resource-id="com.example:id/field_1" class="android.widget.EditText" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[24,164][1000,204]" />
+</node>
+<node index="6" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[0,220][1080,310]">
+<node index="7" text="Field label 2" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,228][400,260]" />
+<node index="8" text="value2@example.com" resource-id="com.example:id/field_2" class="android.widget.EditText" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[24,264][1000,304]" />
+</node>
+<node index="9" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[0,320][1080,410]">
+<node index="10" text="Field label 3" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,328][400,360]" />
+<node index="11" text="value3@example.com" resource-id="com.example:id/field_3" class="android.widget.EditText" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[24,364][1000,404]" />
+</node>
+<node index="12" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[0,420][1080,510]">
+<node index="13" text="Field label 4" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,428][400,460]" />
+<node index="14" text="value4@example.com" resource-id="com.example:id/field_4" class="android.widget.EditText" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[24,464][1000,504]" />
+</node>
+<node index="15" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[0,520][1080,610]">
+<node index="16" text="Field label 5" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,528][400,560]" />
+<node index="17" text="value5@example.com" resource-id="com.example:id/field_5" class="android.widget.EditText" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[24,564][1000,604]" />
+</node>
+<node index="18" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[0,620][1080,710]">
+<node index="19" text="Field label 6" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,628][400,660]" />
+<node index="20" text="value6@example.com" resource-id="com.example:id/field_6" class="android.widget.EditText" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[24,664][1000,704]" />
+</node>
+<node index="21" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[0,720][1080,810]">
+<node index="22" text="Field label 7" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,728][400,760]" />
+<node index="23" text="value7@example.com" resource-id="com.example:id/field_7" class="android.widget.EditText" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[24,764][1000,804]" />
+</node>
+<node index="24" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[0,820][1080,910]">
+<node index="25" text="Field label 8" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,828][400,860]" />
+<node index="26" text="value8@example.com" resource-id="com.example:id/field_8" class="android.widget.EditText" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[24,864][1000,904]" />
+</node>
+<node index="27" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[0,920][1080,1010]">
+<node index="28" text="Field label 9" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,928][400,960]" />
+<node index="29" text="value9@example.com" resource-id="com.example:id/field_9" class="android.widget.EditText" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[24,964][1000,1004]" />
+</node>
+<node index="30" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[0,1020][1080,1110]">
+<node index="31" text="Field label 10" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,1028][400,1060]" />
+<node index="32" text="value10@example.com" resource-id="com.example:id/field_10" class="android.widget.EditText" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[24,1064][1000,1104]" />
+</node>
+<node index="33" text="" resource-id="" class="android.widget.LinearLayout" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[0,1120][1080,1210]">
+<node index="34" text="Field label 11" resource-id="" class="android.widget.TextView" package="com.example.app" content-desc="" clickable="false" enabled="true" focused="false" checked="false" bounds="[24,1128][400,1160]" />
+<node index="35" text="value11@example.com" resource-id="com.example:id/field_11" class="android.widget.EditText" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[24,1164][1000,1204]" />
+</node>
+<node index="500" text="Submit form" resource-id="com.example:id/submit" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[24,1240][1056,1300]" />
+<node index="501" text="Cancel" resource-id="com.example:id/cancel" class="android.widget.Button" package="com.example.app" content-desc="" clickable="true" enabled="true" focused="false" checked="false" bounds="[24,1320][1056,1380]" />
+</node>
+</hierarchy>

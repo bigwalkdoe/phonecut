@@ -1,0 +1,754 @@
+{
+  "root": {
+    "type": "XCUIElementTypeWindow",
+    "name": "Settings",
+    "frame": {
+      "x": 0,
+      "y": 0,
+      "width": 390,
+      "height": 844
+    },
+    "children": [
+      {
+        "type": "XCUIElementTypeCell",
+        "name": "Row 0",
+        "frame": {
+          "x": 0,
+          "y": 10,
+          "width": 390,
+          "height": 40
+        },
+        "children": [
+          {
+            "type": "XCUIElementTypeStaticText",
+            "name": "label",
+            "frame": {
+              "x": 10,
+              "y": 12,
+              "width": 200,
+              "height": 18
+            },
+            "value": "Preference 0",
+            "children": []
+          },
+          {
+            "type": "XCUIElementTypeSwitch",
+            "name": "toggle",
+            "frame": {
+              "x": 330,
+              "y": 12,
+              "width": 50,
+              "height": 18
+            },
+            "value": "1",
+            "accessible": true,
+            "children": []
+          }
+        ]
+      },
+      {
+        "type": "XCUIElementTypeCell",
+        "name": "Row 1",
+        "frame": {
+          "x": 0,
+          "y": 50,
+          "width": 390,
+          "height": 40
+        },
+        "children": [
+          {
+            "type": "XCUIElementTypeStaticText",
+            "name": "label",
+            "frame": {
+              "x": 10,
+              "y": 52,
+              "width": 200,
+              "height": 18
+            },
+            "value": "Preference 1",
+            "children": []
+          },
+          {
+            "type": "XCUIElementTypeSwitch",
+            "name": "toggle",
+            "frame": {
+              "x": 330,
+              "y": 52,
+              "width": 50,
+              "height": 18
+            },
+            "value": "0",
+            "accessible": true,
+            "children": []
+          }
+        ]
+      },
+      {
+        "type": "XCUIElementTypeCell",
+        "name": "Row 2",
+        "frame": {
+          "x": 0,
+          "y": 90,
+          "width": 390,
+          "height": 40
+        },
+        "children": [
+          {
+            "type": "XCUIElementTypeStaticText",
+            "name": "label",
+            "frame": {
+              "x": 10,
+              "y": 92,
+              "width": 200,
+              "height": 18
+            },
+            "value": "Preference 2",
+            "children": []
+          },
+          {
+            "type": "XCUIElementTypeSwitch",
+            "name": "toggle",
+            "frame": {
+              "x": 330,
+              "y": 92,
+              "width": 50,
+              "height": 18
+            },
+            "value": "1",
+            "accessible": true,
+            "children": []
+          }
+        ]
+      },
+      {
+        "type": "XCUIElementTypeCell",
+        "name": "Row 3",
+        "frame": {
+          "x": 0,
+          "y": 130,
+          "width": 390,
+          "height": 40
+        },
+        "children": [
+          {
+            "type": "XCUIElementTypeStaticText",
+            "name": "label",
+            "frame": {
+              "x": 10,
+              "y": 132,
+              "width": 200,
+              "height": 18
+            },
+            "value": "Preference 3",
+            "children": []
+          },
+          {
+            "type": "XCUIElementTypeSwitch",
+            "name": "toggle",
+            "frame": {
+              "x": 330,
+              "y": 132,
+              "width": 50,
+              "height": 18
+            },
+            "value": "0",
+            "accessible": true,
+            "children": []
+          }
+        ]
+      },
+      {
+        "type": "XCUIElementTypeCell",
+        "name": "Row 4",
+        "frame": {
+          "x": 0,
+          "y": 170,
+          "width": 390,
+          "height": 40
+        },
+        "children": [
+          {
+            "type": "XCUIElementTypeStaticText",
+            "name": "label",
+            "frame": {
+              "x": 10,
+              "y": 172,
+              "width": 200,
+              "height": 18
+            },
+            "value": "Preference 4",
+            "children": []
+          },
+          {
+            "type": "XCUIElementTypeSwitch",
+            "name": "toggle",
+            "frame": {
+              "x": 330,
+              "y": 172,
+              "width": 50,
+              "height": 18
+            },
+            "value": "1",
+            "accessible": true,
+            "children": []
+          }
+        ]
+      },
+      {
+        "type": "XCUIElementTypeCell",
+        "name": "Row 5",
+        "frame": {
+          "x": 0,
+          "y": 210,
+          "width": 390,
+          "height": 40
+        },
+        "children": [
+          {
+            "type": "XCUIElementTypeStaticText",
+            "name": "label",
+            "frame": {
+              "x": 10,
+              "y": 212,
+              "width": 200,
+              "height": 18
+            },
+            "value": "Preference 5",
+            "children": []
+          },
+          {
+            "type": "XCUIElementTypeSwitch",
+            "name": "toggle",
+            "frame": {
+              "x": 330,
+              "y": 212,
+              "width": 50,
+              "height": 18
+            },
+            "value": "0",
+            "accessible": true,
+            "children": []
+          }
+        ]
+      },
+      {
+        "type": "XCUIElementTypeCell",
+        "name": "Row 6",
+        "frame": {
+          "x": 0,
+          "y": 250,
+          "width": 390,
+          "height": 40
+        },
+        "children": [
+          {
+            "type": "XCUIElementTypeStaticText",
+            "name": "label",
+            "frame": {
+              "x": 10,
+              "y": 252,
+              "width": 200,
+              "height": 18
+            },
+            "value": "Preference 6",
+            "children": []
+          },
+          {
+            "type": "XCUIElementTypeSwitch",
+            "name": "toggle",
+            "frame": {
+              "x": 330,
+              "y": 252,
+              "width": 50,
+              "height": 18
+            },
+            "value": "1",
+            "accessible": true,
+            "children": []
+          }
+        ]
+      },
+      {
+        "type": "XCUIElementTypeCell",
+        "name": "Row 7",
+        "frame": {
+          "x": 0,
+          "y": 290,
+          "width": 390,
+          "height": 40
+        },
+        "children": [
+          {
+            "type": "XCUIElementTypeStaticText",
+            "name": "label",
+            "frame": {
+              "x": 10,
+              "y": 292,
+              "width": 200,
+              "height": 18
+            },
+            "value": "Preference 7",
+            "children": []
+          },
+          {
+            "type": "XCUIElementTypeSwitch",
+            "name": "toggle",
+            "frame": {
+              "x": 330,
+              "y": 292,
+              "width": 50,
+              "height": 18
+            },
+            "value": "0",
+            "accessible": true,
+            "children": []
+          }
+        ]
+      },
+      {
+        "type": "XCUIElementTypeCell",
+        "name": "Row 8",
+        "frame": {
+          "x": 0,
+          "y": 330,
+          "width": 390,
+          "height": 40
+        },
+        "children": [
+          {
+            "type": "XCUIElementTypeStaticText",
+            "name": "label",
+            "frame": {
+              "x": 10,
+              "y": 332,
+              "width": 200,
+              "height": 18
+            },
+            "value": "Preference 8",
+            "children": []
+          },
+          {
+            "type": "XCUIElementTypeSwitch",
+            "name": "toggle",
+            "frame": {
+              "x": 330,
+              "y": 332,
+              "width": 50,
+              "height": 18
+            },
+            "value": "1",
+            "accessible": true,
+            "children": []
+          }
+        ]
+      },
+      {
+        "type": "XCUIElementTypeCell",
+        "name": "Row 9",
+        "frame": {
+          "x": 0,
+          "y": 370,
+          "width": 390,
+          "height": 40
+        },
+        "children": [
+          {
+            "type": "XCUIElementTypeStaticText",
+            "name": "label",
+            "frame": {
+              "x": 10,
+              "y": 372,
+              "width": 200,
+              "height": 18
+            },
+            "value": "Preference 9",
+            "children": []
+          },
+          {
+            "type": "XCUIElementTypeSwitch",
+            "name": "toggle",
+            "frame": {
+              "x": 330,
+              "y": 372,
+              "width": 50,
+              "height": 18
+            },
+            "value": "0",
+            "accessible": true,
+            "children": []
+          }
+        ]
+      },
+      {
+        "type": "XCUIElementTypeCell",
+        "name": "Row 10",
+        "frame": {
+          "x": 0,
+          "y": 410,
+          "width": 390,
+          "height": 40
+        },
+        "children": [
+          {
+            "type": "XCUIElementTypeStaticText",
+            "name": "label",
+            "frame": {
+              "x": 10,
+              "y": 412,
+              "width": 200,
+              "height": 18
+            },
+            "value": "Preference 10",
+            "children": []
+          },
+          {
+            "type": "XCUIElementTypeSwitch",
+            "name": "toggle",
+            "frame": {
+              "x": 330,
+              "y": 412,
+              "width": 50,
+              "height": 18
+            },
+            "value": "1",
+            "accessible": true,
+            "children": []
+          }
+        ]
+      },
+      {
+        "type": "XCUIElementTypeCell",
+        "name": "Row 11",
+        "frame": {
+          "x": 0,
+          "y": 450,
+          "width": 390,
+          "height": 40
+        },
+        "children": [
+          {
+            "type": "XCUIElementTypeStaticText",
+            "name": "label",
+            "frame": {
+              "x": 10,
+              "y": 452,
+              "width": 200,
+              "height": 18
+            },
+            "value": "Preference 11",
+            "children": []
+          },
+          {
+            "type": "XCUIElementTypeSwitch",
+            "name": "toggle",
+            "frame": {
+              "x": 330,
+              "y": 452,
+              "width": 50,
+              "height": 18
+            },
+            "value": "0",
+            "accessible": true,
+            "children": []
+          }
+        ]
+      },
+      {
+        "type": "XCUIElementTypeCell",
+        "name": "Row 12",
+        "frame": {
+          "x": 0,
+          "y": 490,
+          "width": 390,
+          "height": 40
+        },
+        "children": [
+          {
+            "type": "XCUIElementTypeStaticText",
+            "name": "label",
+            "frame": {
+              "x": 10,
+              "y": 492,
+              "width": 200,
+              "height": 18
+            },
+            "value": "Preference 12",
+            "children": []
+          },
+          {
+            "type": "XCUIElementTypeSwitch",
+            "name": "toggle",
+            "frame": {
+              "x": 330,
+              "y": 492,
+              "width": 50,
+              "height": 18
+            },
+            "value": "1",
+            "accessible": true,
+            "children": []
+          }
+        ]
+      },
+      {
+        "type": "XCUIElementTypeCell",
+        "name": "Row 13",
+        "frame": {
+          "x": 0,
+          "y": 530,
+          "width": 390,
+          "height": 40
+        },
+        "children": [
+          {
+            "type": "XCUIElementTypeStaticText",
+            "name": "label",
+            "frame": {
+              "x": 10,
+              "y": 532,
+              "width": 200,
+              "height": 18
+            },
+            "value": "Preference 13",
+            "children": []
+          },
+          {
+            "type": "XCUIElementTypeSwitch",
+            "name": "toggle",
+            "frame": {
+              "x": 330,
+              "y": 532,
+              "width": 50,
+              "height": 18
+            },
+            "value": "0",
+            "accessible": true,
+            "children": []
+          }
+        ]
+      },
+      {
+        "type": "XCUIElementTypeCell",
+        "name": "Row 14",
+        "frame": {
+          "x": 0,
+          "y": 570,
+          "width": 390,
+          "height": 40
+        },
+        "children": [
+          {
+            "type": "XCUIElementTypeStaticText",
+            "name": "label",
+            "frame": {
+              "x": 10,
+              "y": 572,
+              "width": 200,
+              "height": 18
+            },
+            "value": "Preference 14",
+            "children": []
+          },
+          {
+            "type": "XCUIElementTypeSwitch",
+            "name": "toggle",
+            "frame": {
+              "x": 330,
+              "y": 572,
+              "width": 50,
+              "height": 18
+            },
+            "value": "1",
+            "accessible": true,
+            "children": []
+          }
+        ]
+      },
+      {
+        "type": "XCUIElementTypeCell",
+        "name": "Row 15",
+        "frame": {
+          "x": 0,
+          "y": 610,
+          "width": 390,
+          "height": 40
+        },
+        "children": [
+          {
+            "type": "XCUIElementTypeStaticText",
+            "name": "label",
+            "frame": {
+              "x": 10,
+              "y": 612,
+              "width": 200,
+              "height": 18
+            },
+            "value": "Preference 15",
+            "children": []
+          },
+          {
+            "type": "XCUIElementTypeSwitch",
+            "name": "toggle",
+            "frame": {
+              "x": 330,
+              "y": 612,
+              "width": 50,
+              "height": 18
+            },
+            "value": "0",
+            "accessible": true,
+            "children": []
+          }
+        ]
+      },
+      {
+        "type": "XCUIElementTypeCell",
+        "name": "Row 16",
+        "frame": {
+          "x": 0,
+          "y": 650,
+          "width": 390,
+          "height": 40
+        },
+        "children": [
+          {
+            "type": "XCUIElementTypeStaticText",
+            "name": "label",
+            "frame": {
+              "x": 10,
+              "y": 652,
+              "width": 200,
+              "height": 18
+            },
+            "value": "Preference 16",
+            "children": []
+          },
+          {
+            "type": "XCUIElementTypeSwitch",
+            "name": "toggle",
+            "frame": {
+              "x": 330,
+              "y": 652,
+              "width": 50,
+              "height": 18
+            },
+            "value": "1",
+            "accessible": true,
+            "children": []
+          }
+        ]
+      },
+      {
+        "type": "XCUIElementTypeCell",
+        "name": "Row 17",
+        "frame": {
+          "x": 0,
+          "y": 690,
+          "width": 390,
+          "height": 40
+        },
+        "children": [
+          {
+            "type": "XCUIElementTypeStaticText",
+            "name": "label",
+            "frame": {
+              "x": 10,
+              "y": 692,
+              "width": 200,
+              "height": 18
+            },
+            "value": "Preference 17",
+            "children": []
+          },
+          {
+            "type": "XCUIElementTypeSwitch",
+            "name": "toggle",
+            "frame": {
+              "x": 330,
+              "y": 692,
+              "width": 50,
+              "height": 18
+            },
+            "value": "0",
+            "accessible": true,
+            "children": []
+          }
+        ]
+      },
+      {
+        "type": "XCUIElementTypeCell",
+        "name": "Row 18",
+        "frame": {
+          "x": 0,
+          "y": 730,
+          "width": 390,
+          "height": 40
+        },
+        "children": [
+          {
+            "type": "XCUIElementTypeStaticText",
+            "name": "label",
+            "frame": {
+              "x": 10,
+              "y": 732,
+              "width": 200,
+              "height": 18
+            },
+            "value": "Preference 18",
+            "children": []
+          },
+          {
+            "type": "XCUIElementTypeSwitch",
+            "name": "toggle",
+            "frame": {
+              "x": 330,
+              "y": 732,
+              "width": 50,
+              "height": 18
+            },
+            "value": "1",
+            "accessible": true,
+            "children": []
+          }
+        ]
+      },
+      {
+        "type": "XCUIElementTypeCell",
+        "name": "Row 19",
+        "frame": {
+          "x": 0,
+          "y": 770,
+          "width": 390,
+          "height": 40
+        },
+        "children": [
+          {
+            "type": "XCUIElementTypeStaticText",
+            "name": "label",
+            "frame": {
+              "x": 10,
+              "y": 772,
+              "width": 200,
+              "height": 18
+            },
+            "value": "Preference 19",
+            "children": []
+          },
+          {
+            "type": "XCUIElementTypeSwitch",
+            "name": "toggle",
+            "frame": {
+              "x": 330,
+              "y": 772,
+              "width": 50,
+              "height": 18
+            },
+            "value": "0",
+            "accessible": true,
+            "children": []
+          }
+        ]
+      }
+    ]
+  }
+}

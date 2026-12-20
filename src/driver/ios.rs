@@ -8,7 +8,7 @@ use tokio::process::Command;
 use crate::driver::android::filter_logs;
 use crate::driver::sweep_coords;
 use crate::driver::{
-    AppAction, DeviceDriver, DeviceInfo, DeviceKey, LogLevel, RawUiNode, SwipeDirection,
+    AppAction, DeviceDriver, DeviceInfo, DeviceKey, LogLevel, RawUiNode, SwipeDirection, UiTreeDump,
 };
 use crate::pruner::ios_json::parse_idb_json;
 
@@ -237,18 +237,22 @@ impl DeviceDriver for IosDriver {
     }
 
     async fn foreground_package(&self, device_id: &str) -> Result<String> {
-        let (_, root) = self.dump_ui_tree(device_id).await?;
-        Ok(ios_foreground(&root))
+        let dump = self.dump_ui_tree(device_id).await?;
+        Ok(ios_foreground(&dump.root))
     }
 
-    async fn dump_ui_tree(&self, device_id: &str) -> Result<(String, RawUiNode)> {
+    async fn dump_ui_tree(&self, device_id: &str) -> Result<UiTreeDump> {
         let json = self
             .run_string(&self.idb, &["ui", "describe-all"])
             .await
             .with_context(|| format!("dumping idb ui tree for {device_id}"))?;
         let root = parse_idb_json(&json)
             .with_context(|| format!("parsing idb ui describe-all for {device_id}"))?;
-        Ok((ios_foreground(&root), root))
+        Ok(UiTreeDump {
+            foreground: ios_foreground(&root),
+            raw_bytes: json.len(),
+            root,
+        })
     }
 
     async fn tap(&self, device_id: &str, x: i32, y: i32, long_press: bool) -> Result<()> {
@@ -675,9 +679,10 @@ esac
     async fn dump_ui_tree_parses_json_and_foreground() {
         let fake = FakeTools::new(&png(320, 200));
         let driver = IosDriver::with_tools(fake.simctl.clone(), fake.idb.clone());
-        let (foreground, root) = driver.dump_ui_tree("SIMULATOR").await.unwrap();
+        let dump = driver.dump_ui_tree("SIMULATOR").await.unwrap();
 
-        assert_eq!(foreground, "com.example.app");
+        assert_eq!(dump.foreground, "com.example.app");
+        let root = dump.root;
         assert_eq!(root.class_name, "window");
         assert_eq!(
             root.bounds,
