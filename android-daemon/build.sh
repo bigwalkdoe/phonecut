@@ -47,6 +47,7 @@ else
   KS_PASS="android"
   KEY_PASS="android"
   KEY_ALIAS="androiddebugkey"
+  mkdir -p "$(dirname "$KEYSTORE")"
   if [ ! -f "$KEYSTORE" ]; then
     "$JDK/bin/keytool" -genkeypair -keystore "$KEYSTORE" -storepass android -keypass android \
       -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=phonecut" >/dev/null 2>&1
