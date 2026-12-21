@@ -23,6 +23,7 @@ import java.net.Socket;
 public class StatusActivity extends Activity {
     private static final String ADB_START = "adb shell am instrument -w -e port 9008 com.phonecut.agent/.AgentInstrumentation";
     private static final String DOCS_URL = "https://github.com/bigwalkdoe/phonecut";
+    private static final int TARGET_VERSION_CODE = 7;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable poll = new Runnable() {
@@ -41,6 +42,7 @@ public class StatusActivity extends Activity {
 
         ((Button) findViewById(R.id.btn_refresh)).setOnClickListener(v -> refresh(true));
         ((Button) findViewById(R.id.btn_copy)).setOnClickListener(v -> copyStartCommand());
+        ((Button) findViewById(R.id.btn_update)).setOnClickListener(v -> copyUpdateCommand());
         ((Button) findViewById(R.id.btn_docs)).setOnClickListener(v -> openDocs());
 
         refresh(true);
@@ -82,16 +84,45 @@ public class StatusActivity extends Activity {
                             String payload = result.substring(3);
                             boolean hasUi = payload.contains("\"has_ui_automation\":true");
                             String mode = hasUi ? "UiAutomation available (fast dump path)" : "reachable (fallback/limited mode)";
-                            status.setText("Status: daemon reachable — " + mode);
-                            details.setText(payload + "\n\nMode: " + (hasUi ? "instrumentation/ui-automation" : "degraded/fallback") + "\nPolling: every 5s");
+                            boolean needsUpdate = TARGET_VERSION_CODE > installedVersionCode();
+                            status.setText("Status: daemon reachable — " + mode + (needsUpdate ? "  [update available]" : ""));
+                            details.setText(payload
+                                    + "\n\nInstalled versionCode: " + installedVersionCode()
+                                    + " (target " + TARGET_VERSION_CODE + ")"
+                                    + "\nMode: " + (hasUi ? "instrumentation/ui-automation" : "degraded/fallback")
+                                    + "\nNeeds update: " + needsUpdate
+                                    + "\nPolling: every 5s");
                         } else {
                             status.setText("Status: daemon not reachable");
-                            details.setText(result + "\n\nThe agent runs as an instrumentation daemon. Start it from phonecut/adb.\nPolling: every 5s");
+                            details.setText(result
+                                    + "\n\nInstalled versionCode: " + installedVersionCode()
+                                    + " (target " + TARGET_VERSION_CODE + ")"
+                                    + "\nNeeds update: " + (TARGET_VERSION_CODE > installedVersionCode())
+                                    + "\nThe agent runs as an instrumentation daemon. Start it from phonecut/adb.");
                         }
                     }
                 });
             }
         }).start();
+    }
+
+    private int installedVersionCode() {
+        try {
+            PackageInfo p = getPackageManager().getPackageInfo(getPackageName(), 0);
+            return (android.os.Build.VERSION.SDK_INT >= 28) ? (int) p.getLongVersionCode() : p.versionCode;
+        } catch (Throwable t) {
+            return 0;
+        }
+    }
+    private void copyUpdateCommand() {
+        String cmd = "adb shell pm install -r -t /data/local/tmp/phonecut-agent.apk";
+        try {
+            ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+            cm.setPrimaryClip(ClipData.newPlainText("update phonecut agent", cmd));
+            Toast.makeText(this, "Copied update command", Toast.LENGTH_SHORT).show();
+        } catch (Throwable t) {
+            Toast.makeText(this, "Copy failed: " + t, Toast.LENGTH_SHORT).show();
+        }
     }
 
     private void copyStartCommand() {

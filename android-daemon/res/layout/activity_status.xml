@@ -69,6 +69,13 @@
         android:text="Copy adb start command" />
 
     <Button
+        android:id="@+id/btn_update"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:text="Copy update command" />
+
+    <Button
         android:id="@+id/btn_docs"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
