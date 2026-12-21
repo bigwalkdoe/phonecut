@@ -257,7 +257,7 @@ The interactive shell provides tab completion for command names and persists his
 }
 ```
 
-## v1.0.0 Semantic Versioning Contract
+## Semantic Versioning Contract (since v1.0.0)
 
 As of 1.0.0 the following are stable under [Semantic Versioning](https://semver.org/):
 
