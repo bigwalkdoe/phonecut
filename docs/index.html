@@ -272,7 +272,7 @@
         </div>
         <div class="card">
           <h3>Measured (real device)</h3>
-          <p>CPH2591 (OPPO, Android 15), X timeline: daemon <code>dump</code> <strong>80.8–98.6ms</strong> (47KB XML), <code>ping</code> 22.4ms, <code>wait_idle</code> 7.8ms. Warm <code>tree --json</code> end-to-end ~0.29–0.54s (was ~6s on fallback). <code>has_ui_automation:true</code>.</p>
+          <p>CPH2591 (OPPO, Android 15), X timeline: daemon <code>dump</code> <strong>80.8–98.6ms</strong> (47KB XML), <code>ping</code> 22.4ms, <code>wait_idle</code> 7.8ms. Warm standalone <code>tree --json</code> end-to-end ~0.294–0.539s (socket-first, no forward/pm-path) (was ~6s on fallback). <code>has_ui_automation:true</code>.</p>
         </div>
       </div>
       <p class="sub" style="margin-top:14px;font-size:0.92rem"><strong style="color:var(--warn)">Note:</strong> Self-targeted agent avoids signature mismatch on stock ROMs; dump is the verified fast path. Tap/swipe/key use reliable shell input; falls back safely when UiAutomation is unavailable.</p>

@@ -138,7 +138,7 @@ Android control now has an opt-in-fast/automatic path:
 - **In-memory UI dump**: UiAutomation `getRootInActiveWindow()` serialized to XML (no `/sdcard` file I/O, no `waitForIdle()`).
 - **Safe fallback**: falls back to legacy `adb`/`uiautomator dump` when daemon/UiAutomation is unavailable.
 
-**Measured (real device, CPH2591 / Android 15, X timeline):** daemon `ping` 22.4ms, in-memory `dump` 80.8–98.6ms (~47KB XML), `wait_idle` 7.8ms, `phonecut doctor` reports `ui_automation: available (reachable)`. Warm CLI `tree --json` end-to-end ~0.29–0.54s (vs ~6s on fallback path).
+**Measured (real device, CPH2591 / Android 15, X timeline):** daemon `ping` 22.4ms, in-memory `dump` 80.8–98.6ms (~47KB XML), `wait_idle` 7.8ms, `phonecut doctor` reports `ui_automation: available (reachable)`. Warm standalone CLI `tree --json` end-to-end ~0.294–0.539s (socket-first, no forward/pm-path/bootstrap; vs ~6s on fallback path).
 
 ## 30-Second Agent Setup
 
