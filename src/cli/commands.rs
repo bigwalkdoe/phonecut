@@ -12,8 +12,8 @@ use tracing_subscriber::EnvFilter;
 
 use super::config_cmd;
 use super::output::{
-    emit_result, error_text, fail_json, print_text, reject_json_for_binary, render_devices_table,
-    render_refs_summary, result_text, success_envelope,
+    emit_result, error_envelope, error_text, fail_json, print_text, reject_json_for_binary,
+    render_devices_table, render_refs_summary, result_text, success_envelope,
 };
 use super::refs;
 use super::AppActionCmd;
@@ -826,44 +826,29 @@ async fn call_tool(tools: &ToolExecutor, name: &str, args: Value) -> Result<Tool
         .ok_or_else(|| anyhow!("unknown tool: {name}"))
 }
 
-async fn resolve_device(tools: &ToolExecutor, explicit: Option<&str>) -> Result<String> {
-    if let Some(device) = explicit {
-        return Ok(device.to_string());
-    }
-    let result = call_tool(tools, "mobile_list_devices", json!({})).await?;
-    let text = result
-        .content
-        .iter()
-        .find_map(|content| match content {
-            ToolContent::Text { text } => Some(text.as_str()),
-            _ => None,
-        })
-        .ok_or_else(|| anyhow!("device list returned no text"))?;
-    if result.is_error {
-        bail!("{text}");
-    }
-    let devices: Vec<DeviceInfo> =
-        serde_json::from_str(text).context("parsing mobile_list_devices output")?;
-    match devices.as_slice() {
-        [] => bail!("no connected devices"),
-        [one] => Ok(one.device_id.clone()),
-        many => {
-            let ids = many
-                .iter()
-                .map(|device| device.device_id.clone())
-                .collect::<Vec<_>>()
-                .join(", ");
-            bail!("multiple devices connected ({ids}); pass --device <id>")
-        }
+fn resolve_error_envelope(err: &crate::driver::ResolutionError) -> serde_json::Value {
+    match &err.onboarding {
+        Some(onboarding) => serde_json::json!({
+            "ok": false,
+            "error": err.message,
+            "onboarding": onboarding,
+        }),
+        None => error_envelope(&err.message),
     }
 }
 
 async fn resolved_device(tools: &ToolExecutor, device: Option<&str>, json: bool) -> Result<String> {
-    match resolve_device(tools, device).await {
+    match tools.resolve_device(device).await {
         Ok(device) => Ok(device),
         Err(err) => {
-            fail_json(json, &format!("{err:#}"))?;
-            unreachable!("fail_json always returns Err")
+            if json {
+                println!(
+                    "{}",
+                    serde_json::to_string(&resolve_error_envelope(&err))
+                        .expect("envelope serializes")
+                );
+            }
+            bail!("{}", err.text())
         }
     }
 }
@@ -879,4 +864,18 @@ fn home_dir() -> Result<PathBuf> {
 
 fn directories_home() -> Option<PathBuf> {
     dirs::home_dir()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::resolve_error_envelope;
+
+    #[test]
+    fn cli_resolve_error_json_includes_onboarding() {
+        let err = crate::driver::resolve_devices(vec![], None).unwrap_err();
+        let envelope = resolve_error_envelope(&err);
+        assert_eq!(envelope["ok"], false);
+        assert!(envelope["onboarding"]["steps"].is_array());
+        assert!(envelope["onboarding"]["steps"].as_array().unwrap().len() >= 2);
+    }
 }

@@ -26,7 +26,11 @@ phonecut doctor      # verifies adb/simctl/idb, device authorization, and config
 phonecut install     # wires the MCP server into your agent automatically
 ```
 
-- Prerequisites: Android needs `adb` on `PATH` plus USB/Wireless debugging; iOS Simulator (macOS) needs `xcrun simctl` and `idb`.
+- Prerequisites: Android needs `adb` on `PATH`; the default device path is
+  Internet/Wireless debugging (Android 11+ Developer options > Wireless
+  debugging: pair with the pairing code shown, then `adb connect <ip>:<port>`).
+  The alternative is USB debugging plus a cable and accepting the RSA prompt.
+  iOS Simulator (macOS) needs `xcrun simctl` and `idb`.
 - Config: `phonecut config show` / `phonecut config validate`.
 - Guardrail: `PHONECUT_DENY_PACKAGES` blocks settings, wallet and banking apps.
 
@@ -43,7 +47,7 @@ phonecut install     # wires the MCP server into your agent automatically
 
 - One action, one fresh dump. Never chain taps on stale refs.
 - Prefer `tree` over `screenshot`; prefer `ref_id` over `x/y`.
-- If a device is `unauthorized`, ask the user to enable USB debugging and accept the RSA prompt - do not retry blindly.
+- If a device is `unauthorized`, ask the user to enable USB debugging and accept the RSA prompt, or prefer Internet/Wireless debugging (pair, then `adb connect <ip>:<port>`); do not retry blindly.
 - Keep the screen awake during long sessions: `phonecut app stay-awake on` (Android; restore with `off`).
 - If two devices are connected (e.g. USB + Wi-Fi), pass `--device <id>` (CLI) or `device_id` (MCP).
 
@@ -69,7 +73,7 @@ phonecut install     # wires the MCP server into your agent automatically
 
 ## Troubleshooting
 
-- **Device shows `unauthorized`** - the RSA prompt was not accepted; ask the user to enable USB debugging and accept it, then re-run `phonecut devices`.
+- **Device shows `unauthorized`** - the RSA prompt was not accepted; ask the user to enable USB debugging and accept it, or prefer Internet/Wireless debugging (pair with the pairing code, then `adb connect <ip>:<port>`), then re-run `phonecut devices`.
 - **`adb` not found** - install Android platform-tools and put `adb` on `PATH`; `phonecut doctor` names what is missing.
 - **iOS tools missing** - install Xcode Command Line Tools plus `idb` (`brew install idb-companion && pipx install fb-idb`).
 - **A tap is blocked as destructive** - the target matched `confirm_keywords` (pay/purchase/delete/...); inspect the target details and only use `confirm` deliberately.

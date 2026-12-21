@@ -243,6 +243,7 @@ async fn serve_stdio_end_to_end_with_fake_adb_and_simctl() {
         "mobile_get_ui_tree",
         "mobile_input_text",
         "mobile_list_devices",
+        "mobile_onboarding",
         "mobile_screenshot",
         "mobile_scroll_to",
         "mobile_stay_awake",
