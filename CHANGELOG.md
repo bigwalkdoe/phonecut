@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-12-21
+
+### Added
+- Android fast path: direct ADB smart-socket client (`host:transport/shell/exec/forward`) to avoid per-command `adb` process spawns on the hot path.
+- On-device instrumentation daemon (`com.phonecut.agent`, self-targeted `am instrument`) with NDJSON TCP protocol for in-memory UiAutomation hierarchy dumps and event-driven quiet-window idle wait.
+- Socket-first warm connect for standalone CLI calls (skips forward/pm-path/bootstrap when daemon is already warm/reachable).
+- `phonecut doctor` now reports daemon reachability and `ui_automation` availability.
+- Daemon protocol smoke tests and real-device benchmark documentation.
+
+### Changed
+- Android fallback dump path now tries `uiautomator dump --compressed /proc/self/fd/1` before `/dev/tty`.
+- Web UI/docs updated with v1.1 progress and real Android 15 hardware benchmarks (dump 80.8ms, wait_idle 7.8ms).
+
 ## [1.0.0] - 2026-12-20
 
 Stable GA release. All MCP tools, CLI commands, config fields, and JSON
