@@ -2,3 +2,6 @@
 .superpowers/
 docs/superpowers/plans/
 /docs/superpowers/
+
+# apksigner generated
+*.idsig

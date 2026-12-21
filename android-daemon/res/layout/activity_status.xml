@@ -1,10 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical"
-    android:padding="24dp"
     android:background="#0B1220">
+<LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="24dp">
 
     <TextView
         android:id="@+id/title"
@@ -25,10 +28,19 @@
         android:textSize="14sp" />
 
     <TextView
+        android:id="@+id/version"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:text="Version: ..."
+        android:textColor="#93A1B5"
+        android:textSize="12sp" />
+
+    <TextView
         android:id="@+id/status"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="24dp"
+        android:layout_marginTop="20dp"
         android:text="Status: checking..."
         android:textColor="#38BDF8"
         android:textSize="16sp" />
@@ -42,6 +54,27 @@
         android:textColor="#E6EDF3"
         android:textSize="14sp" />
 
+    <Button
+        android:id="@+id/btn_refresh"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="20dp"
+        android:text="Refresh status" />
+
+    <Button
+        android:id="@+id/btn_copy"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:text="Copy adb start command" />
+
+    <Button
+        android:id="@+id/btn_docs"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:text="Open phonecut docs" />
+
     <TextView
         android:id="@+id/help"
         android:layout_width="match_parent"
@@ -51,3 +84,4 @@
         android:textColor="#93A1B5"
         android:textSize="12sp" />
 </LinearLayout>
+</ScrollView>

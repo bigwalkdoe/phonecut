@@ -226,11 +226,22 @@ public final class PhonecutDaemon {
     private static String tap(String line, boolean longPress) throws Exception {
         int x = getInt(line, "x", 0);
         int y = getInt(line, "y", 0);
-        if (longPress) {
-            runCmd("input swipe " + x + " " + y + " " + x + " " + y + " 800");
-        } else {
-            runCmd("input tap " + x + " " + y);
+        if (uiAutomation != null) {
+            final int fx = x, fy = y; final boolean fl = longPress;
+            if (runInjectWithTimeout(new Runnable() {
+                @Override public void run() {
+                    try {
+                        long down = System.currentTimeMillis();
+                        long duration = fl ? 800 : 80;
+                        injectTouch(android.view.MotionEvent.ACTION_DOWN, fx, fy, down, down);
+                        Thread.sleep(duration);
+                        injectTouch(android.view.MotionEvent.ACTION_UP, fx, fy, down, down + duration);
+                    } catch (Throwable ignored) {}
+                }
+            }, 1200)) return "{\"ok\":true}";
         }
+        if (longPress) runCmd("input swipe " + x + " " + y + " " + x + " " + y + " 800");
+        else runCmd("input tap " + x + " " + y);
         return "{\"ok\":true}";
     }
 
@@ -238,8 +249,36 @@ public final class PhonecutDaemon {
         int x1 = getInt(line, "x", 0), y1 = getInt(line, "y", 0);
         int x2 = getInt(line, "x2", 0), y2 = getInt(line, "y2", 0);
         long dur = getLong(line, "duration_ms", 200);
+        if (uiAutomation != null) {
+            final int fx1=x1,fy1=y1,fx2=x2,fy2=y2; final long fdur=dur;
+            if (runInjectWithTimeout(new Runnable() {
+                @Override public void run() {
+                    try {
+                        long down = System.currentTimeMillis();
+                        int steps = Math.max(10, (int) (fdur / 16));
+                        injectTouch(android.view.MotionEvent.ACTION_DOWN, fx1, fy1, down, down);
+                        for (int i = 1; i < steps; i++) {
+                            float t = (float) i / (float) steps;
+                            int mx = (int) (fx1 + (fx2 - fx1) * t);
+                            int my = (int) (fy1 + (fy2 - fy1) * t);
+                            injectTouch(android.view.MotionEvent.ACTION_MOVE, mx, my, down, down + (long) (fdur * t));
+                            Thread.sleep(16);
+                        }
+                        injectTouch(android.view.MotionEvent.ACTION_UP, fx2, fy2, down, down + fdur);
+                    } catch (Throwable ignored) {}
+                }
+            }, Math.max(1500, dur + 1000))) return "{\"ok\":true}";
+        }
         runCmd("input swipe " + x1 + " " + y1 + " " + x2 + " " + y2 + " " + dur);
         return "{\"ok\":true}";
+    }
+
+    private static boolean runInjectWithTimeout(final Runnable r, long timeoutMs) {
+        final java.util.concurrent.atomic.AtomicBoolean done = new java.util.concurrent.atomic.AtomicBoolean(false);
+        Thread t = new Thread(new Runnable() { @Override public void run() { try { r.run(); done.set(true); } catch (Throwable ignored) {} } }, "pc-inject");
+        t.setDaemon(true); t.start();
+        try { t.join(timeoutMs); } catch (InterruptedException ignored) {}
+        return done.get();
     }
 
     private static void injectTouch(int action, int x, int y, long downTime, long eventTime) throws Exception {

@@ -207,7 +207,7 @@ impl DaemonManager {
     async fn try_start_remote(&self, serial: &str) -> Result<()> {
         // Prefer installed instrumentation APK (UiAutomation-capable on Android 14/15).
         const AGENT_APK: &[u8] = include_bytes!("../../android-daemon/phonecut-agent.apk");
-        const AGENT_VERSION_CODE: u32 = 3;
+        const AGENT_VERSION_CODE: u32 = 5;
 
         let pkg = self
             .adb

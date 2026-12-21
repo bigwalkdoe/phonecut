@@ -1,10 +1,18 @@
 package com.phonecut.agent;
 
 import android.app.Activity;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageInfo;
+import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.widget.Button;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
@@ -13,42 +21,95 @@ import java.net.InetSocketAddress;
 import java.net.Socket;
 
 public class StatusActivity extends Activity {
+    private static final String ADB_START = "adb shell am instrument -w -e port 9008 com.phonecut.agent/.AgentInstrumentation";
+    private static final String DOCS_URL = "https://github.com/bigwalkdoe/phonecut";
+
     private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Runnable poll = new Runnable() {
+        @Override public void run() {
+            refresh(false);
+            handler.postDelayed(this, 5000);
+        }
+    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_status);
-        refresh();
+
+        ((TextView) findViewById(R.id.version)).setText(versionLine());
+
+        ((Button) findViewById(R.id.btn_refresh)).setOnClickListener(v -> refresh(true));
+        ((Button) findViewById(R.id.btn_copy)).setOnClickListener(v -> copyStartCommand());
+        ((Button) findViewById(R.id.btn_docs)).setOnClickListener(v -> openDocs());
+
+        refresh(true);
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        refresh();
+        handler.removeCallbacks(poll);
+        handler.post(poll);
     }
 
-    private void refresh() {
+    @Override
+    protected void onPause() {
+        super.onPause();
+        handler.removeCallbacks(poll);
+    }
+
+    private String versionLine() {
+        try {
+            PackageInfo p = getPackageManager().getPackageInfo(getPackageName(), 0);
+            long vc = (android.os.Build.VERSION.SDK_INT >= 28) ? p.getLongVersionCode() : p.versionCode;
+            return "Version: " + p.versionName + " (" + vc + ")  package: " + getPackageName();
+        } catch (Throwable t) {
+            return "Version: unknown (" + t + ")";
+        }
+    }
+
+    private void refresh(boolean manual) {
         final TextView status = (TextView) findViewById(R.id.status);
         final TextView details = (TextView) findViewById(R.id.details);
-        status.setText("Status: checking local daemon (127.0.0.1:9008)...");
-        details.setText("");
+        if (manual) status.setText("Status: checking local daemon (127.0.0.1:9008)...");
         new Thread(new Runnable() {
             @Override public void run() {
                 final String result = probe();
                 handler.post(new Runnable() {
                     @Override public void run() {
                         if (result.startsWith("OK|")) {
-                            status.setText("Status: daemon reachable");
-                            details.setText(result.substring(3));
+                            String payload = result.substring(3);
+                            boolean hasUi = payload.contains("\"has_ui_automation\":true");
+                            String mode = hasUi ? "UiAutomation available (fast dump path)" : "reachable (fallback/limited mode)";
+                            status.setText("Status: daemon reachable — " + mode);
+                            details.setText(payload + "\n\nMode: " + (hasUi ? "instrumentation/ui-automation" : "degraded/fallback") + "\nPolling: every 5s");
                         } else {
                             status.setText("Status: daemon not reachable");
-                            details.setText(result + "\n\nThe agent runs as an instrumentation daemon. Start it from phonecut/adb.");
+                            details.setText(result + "\n\nThe agent runs as an instrumentation daemon. Start it from phonecut/adb.\nPolling: every 5s");
                         }
                     }
                 });
             }
         }).start();
+    }
+
+    private void copyStartCommand() {
+        try {
+            ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+            cm.setPrimaryClip(ClipData.newPlainText("adb start phonecut agent", ADB_START));
+            Toast.makeText(this, "Copied adb start command", Toast.LENGTH_SHORT).show();
+        } catch (Throwable t) {
+            Toast.makeText(this, "Copy failed: " + t, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void openDocs() {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(DOCS_URL)));
+        } catch (Throwable t) {
+            Toast.makeText(this, "Could not open docs: " + t, Toast.LENGTH_SHORT).show();
+        }
     }
 
     private String probe() {
