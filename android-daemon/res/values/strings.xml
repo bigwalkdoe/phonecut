@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Phonecut Agent</string>
+    <string name="status_title">Phonecut Agent</string>
+    <string name="status_body">On-device instrumentation daemon for phonecut. Started by adb/phonecut (am instrument). Keep installed for fast UI dumps.</string>
+</resources>
