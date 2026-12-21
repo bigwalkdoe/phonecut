@@ -33,6 +33,9 @@ public final class PhonecutDaemon {
     private static final int PORT = 9008;
     private static final AtomicLong LAST_UI_EVENT = new AtomicLong(System.currentTimeMillis());
     private static UiAutomation uiAutomation;
+    private static boolean forceShell = false;
+    private static String lastActionMode = null;
+    private static long lastActionDurationMs = -1;
     private static String uiAutomationError = "not-initialized";
     private static final boolean DEBUG = "1".equals(System.getenv("PHONECUTD_DEBUG"));
 
@@ -164,6 +167,8 @@ public final class PhonecutDaemon {
         if ("input_text".equals(cmd)) return inputText(line);
         if ("key".equals(cmd)) return key(line);
         if ("wait_idle".equals(cmd)) return waitIdle(line);
+        if ("force_shell".equals(cmd)) { forceShell = getBool(line, "force_shell"); return "{\"ok\":true}"; }
+        if ("status".equals(cmd)) return statusJson();
         return "{\"ok\":false,\"error\":\"unknown cmd\"}";
     }
 
@@ -273,6 +278,10 @@ public final class PhonecutDaemon {
         }
         runCmd("input swipe " + x1 + " " + y1 + " " + x2 + " " + y2 + " " + dur);
         return okResult("shell_fallback", start);
+    }
+
+    private static String statusJson() {
+        return "{\"ok\":true,\"last_action_mode\":\"" + (lastActionMode == null ? "none" : lastActionMode) + "\",\"last_action_duration_ms\":" + lastActionDurationMs + "}";
     }
 
     private static String okResult(String mode, long start) {

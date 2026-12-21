@@ -23,7 +23,7 @@ import java.net.Socket;
 public class StatusActivity extends Activity {
     private static final String ADB_START = "adb shell am instrument -w -e port 9008 com.phonecut.agent/.AgentInstrumentation";
     private static final String DOCS_URL = "https://github.com/bigwalkdoe/phonecut";
-    private static final int TARGET_VERSION_CODE = 11;
+    private static final int TARGET_VERSION_CODE = 12;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable poll = new Runnable() {
@@ -91,6 +91,7 @@ public class StatusActivity extends Activity {
                                     + " (target " + TARGET_VERSION_CODE + ")"
                                     + "\nMode: " + (hasUi ? "instrumentation/ui-automation" : "degraded/fallback")
                                     + "\nNeeds update: " + needsUpdate
+                                    + "\n" + lastActionInfo()
                                     + "\nPolling: every 5s");
                         } else {
                             status.setText("Status: daemon not reachable");
@@ -104,6 +105,42 @@ public class StatusActivity extends Activity {
                 });
             }
         }).start();
+    }
+
+    private String lastActionInfo() {
+        try {
+            final String[] out = new String[1];
+            new Thread(new Runnable() {
+                @Override public void run() {
+                    try {
+                        java.net.Socket s = new java.net.Socket();
+                        s.connect(new java.net.InetSocketAddress("127.0.0.1", 9008), 800);
+                        OutputStreamWriter w = new OutputStreamWriter(s.getOutputStream(), "UTF-8");
+                        w.write("{\"cmd\":\"status\"}\n");
+                        w.flush();
+                        BufferedReader in = new BufferedReader(new InputStreamReader(s.getInputStream(), "UTF-8"));
+                        s.setSoTimeout(800);
+                        String line = in.readLine();
+                        if (line == null) out[0] = "last action: unknown";
+                        else {
+                            org.json.JSONObject o = new org.json.JSONObject(line);
+                            String mode = o.optString("last_action_mode", "none");
+                            long dur = o.optLong("last_action_duration_ms", -1);
+                            out[0] = "last action: " + mode + " (" + (dur < 0 ? "?" : dur + "ms") + ")";
+                        }
+                        s.close();
+                    } catch (Throwable t) {
+                        out[0] = "last action: unknown (" + t + ")";
+                    }
+                }
+            }).start();
+            // Simple sync wait (UI thread) to avoid threading complexity in this minimal screen.
+            long t0 = System.currentTimeMillis();
+            while (out[0] == null && System.currentTimeMillis() - t0 < 800) { Thread.sleep(10); }
+            return out[0] == null ? "last action: unknown" : out[0];
+        } catch (Throwable t) {
+            return "last action: unknown (" + t + ")";
+        }
     }
 
     private int installedVersionCode() {
