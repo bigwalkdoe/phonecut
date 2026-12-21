@@ -23,7 +23,7 @@ import java.net.Socket;
 public class StatusActivity extends Activity {
     private static final String ADB_START = "adb shell am instrument -w -e port 9008 com.phonecut.agent/.AgentInstrumentation";
     private static final String DOCS_URL = "https://github.com/bigwalkdoe/phonecut";
-    private static final int TARGET_VERSION_CODE = 7;
+    private static final int TARGET_VERSION_CODE = 11;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable poll = new Runnable() {
@@ -115,7 +115,7 @@ public class StatusActivity extends Activity {
         }
     }
     private void copyUpdateCommand() {
-        String cmd = "adb shell pm install -r -t /data/local/tmp/phonecut-agent.apk";
+        String cmd = "phonecut install";
         try {
             ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
             cm.setPrimaryClip(ClipData.newPlainText("update phonecut agent", cmd));
