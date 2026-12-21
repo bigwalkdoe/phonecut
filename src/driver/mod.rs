@@ -1,7 +1,9 @@
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
+pub mod adb_client;
 pub mod android;
+pub mod android_daemon;
 pub mod ios;
 
 pub use ios::IosDriver;
@@ -206,6 +208,15 @@ pub trait DynDeviceDriver: Send + Sync {
         level: LogLevel,
         tail: usize,
     ) -> anyhow::Result<String>;
+
+    async fn wait_idle(
+        &self,
+        _device_id: &str,
+        _quiet_ms: u64,
+        _timeout_ms: u64,
+    ) -> anyhow::Result<Option<bool>> {
+        Ok(None)
+    }
 }
 
 #[async_trait::async_trait]
@@ -272,6 +283,15 @@ impl DynDeviceDriver for android::AndroidDriver {
         tail: usize,
     ) -> anyhow::Result<String> {
         DeviceDriver::get_logs(self, device_id, filter, level, tail).await
+    }
+
+    async fn wait_idle(
+        &self,
+        device_id: &str,
+        quiet_ms: u64,
+        timeout_ms: u64,
+    ) -> anyhow::Result<Option<bool>> {
+        android::AndroidDriver::wait_idle_daemon(self, device_id, quiet_ms, timeout_ms).await
     }
 }
 

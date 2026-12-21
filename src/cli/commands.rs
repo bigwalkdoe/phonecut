@@ -112,6 +112,7 @@ pub async fn cmd_doctor(json: bool) -> Result<()> {
 
     // Device health: id + authorization state.
     let device_report = list_device_report(&config).await.unwrap_or_default();
+    let daemon_status = check_daemon_status(&config, &device_report).await;
 
     if json {
         let mut devices_json = Vec::new();
@@ -123,6 +124,17 @@ pub async fn cmd_doctor(json: bool) -> Result<()> {
                 "authorized": d.state == "device",
             }));
         }
+        let daemon_json: Vec<_> = daemon_status
+            .iter()
+            .map(|d| {
+                json!({
+                    "device_id": d.device_id,
+                    "reachable": d.reachable,
+                    "has_ui_automation": d.has_ui_automation,
+                    "detail": d.detail,
+                })
+            })
+            .collect();
         let report = json!({
             "healthy": healthy,
             "config": {
@@ -140,6 +152,7 @@ pub async fn cmd_doctor(json: bool) -> Result<()> {
                 })
                 .collect::<Vec<_>>(),
             "devices": devices_json,
+            "daemon": daemon_json,
         });
         println!(
             "{}",
@@ -171,6 +184,23 @@ pub async fn cmd_doctor(json: bool) -> Result<()> {
     }
     for d in &device_report {
         println!("  {} ({}): {}", d.device_id, d.platform, d.state);
+    }
+    for d in &daemon_status {
+        let ui = match d.has_ui_automation {
+            Some(true) => "available",
+            Some(false) => "unavailable",
+            None => "unknown",
+        };
+        println!(
+            "  daemon {}: ui_automation: {} ({})",
+            d.device_id,
+            ui,
+            if d.reachable {
+                "reachable"
+            } else {
+                "unreachable"
+            }
+        );
     }
     if healthy {
         println!("doctor: healthy");
@@ -217,6 +247,64 @@ async fn list_device_report(config: &Config) -> Option<Vec<DeviceHealth>> {
             })
             .collect(),
     )
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+struct DaemonHealth {
+    device_id: String,
+    reachable: bool,
+    has_ui_automation: Option<bool>,
+    detail: String,
+}
+
+async fn check_daemon_status(config: &Config, devices: &[DeviceHealth]) -> Vec<DaemonHealth> {
+    let mut out = Vec::new();
+    let client = match crate::driver::adb_client::AdbClient::from_host_port(
+        &config.adb_host,
+        config.adb_port,
+    ) {
+        Ok(c) => std::sync::Arc::new(c),
+        Err(e) => {
+            for d in devices.iter().filter(|d| d.platform == "Android") {
+                out.push(DaemonHealth {
+                    device_id: d.device_id.clone(),
+                    reachable: false,
+                    has_ui_automation: None,
+                    detail: format!("adb socket unavailable: {e}"),
+                });
+            }
+            return out;
+        }
+    };
+    let daemon = crate::driver::android_daemon::DaemonManager::new(
+        client,
+        crate::driver::android_daemon::DaemonConfig {
+            enabled: config.android_daemon,
+            device_port: config.android_daemon_port,
+            quiet_ms: config.android_daemon_quiet_ms,
+            startup_timeout_ms: 1500,
+        },
+    );
+    for d in devices
+        .iter()
+        .filter(|d| d.platform == "Android" && d.state == "device")
+    {
+        match daemon.ping_info(&d.device_id).await {
+            Ok(resp) => out.push(DaemonHealth {
+                device_id: d.device_id.clone(),
+                reachable: true,
+                has_ui_automation: resp.has_ui_automation,
+                detail: "ok".to_string(),
+            }),
+            Err(e) => out.push(DaemonHealth {
+                device_id: d.device_id.clone(),
+                reachable: false,
+                has_ui_automation: None,
+                detail: format!("{e:#}"),
+            }),
+        }
+    }
+    out
 }
 
 fn check_tool(program: &str, args: &[&str]) -> Result<(), String> {

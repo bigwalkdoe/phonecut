@@ -146,6 +146,8 @@ async fn serve_stdio_end_to_end_with_fake_adb_and_simctl() {
         .env("HOME", _dir.path())
         .env("PATH", prepend_path(&bin_dir))
         .env_remove("RUST_LOG")
+        .env("PHONECUT_ANDROID_FAST_PATH", "0")
+        .env("PHONECUT_ANDROID_DAEMON", "0")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -334,6 +336,8 @@ fn cli_tree_then_tap_with_tree_flags() {
             ("PHONECUT_CACHE_PATH", cache_path.display().to_string()),
             ("HOME", _dir.path().display().to_string()),
             ("PATH", prepend_path(&bin_dir)),
+            ("PHONECUT_ANDROID_FAST_PATH", "0".to_string()),
+            ("PHONECUT_ANDROID_DAEMON", "0".to_string()),
         ];
         std::process::Command::new(env!("CARGO_BIN_EXE_phonecut"))
             .args(args)
@@ -453,6 +457,8 @@ fn cli_batch_executes_and_dry_runs() {
             ("PHONECUT_CACHE_PATH", cache_path.display().to_string()),
             ("HOME", _dir.path().display().to_string()),
             ("PATH", prepend_path(&bin_dir)),
+            ("PHONECUT_ANDROID_FAST_PATH", "0".to_string()),
+            ("PHONECUT_ANDROID_DAEMON", "0".to_string()),
         ];
         std::process::Command::new(env!("CARGO_BIN_EXE_phonecut"))
             .args(args)

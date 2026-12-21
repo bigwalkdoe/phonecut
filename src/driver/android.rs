@@ -5,6 +5,8 @@ use std::sync::{Arc, Mutex};
 use anyhow::{anyhow, bail, Context, Result};
 use tokio::process::Command;
 
+use crate::driver::adb_client::AdbClient;
+use crate::driver::android_daemon::{DaemonConfig, DaemonManager};
 use crate::driver::{
     sweep_coords, AppAction, DeviceDriver, DeviceInfo, DeviceKey, LogLevel, SwipeDirection,
     UiTreeDump,
@@ -15,6 +17,9 @@ use crate::pruner::android_xml::parse_android_xml;
 pub struct AndroidDriver {
     adb: PathBuf,
     screen_sizes: Arc<Mutex<HashMap<String, (i32, i32)>>>,
+    adb_client: Option<Arc<AdbClient>>,
+    daemon: Option<Arc<DaemonManager>>,
+    fast_path: bool,
 }
 
 impl Default for AndroidDriver {
@@ -25,16 +30,49 @@ impl Default for AndroidDriver {
 
 impl AndroidDriver {
     pub fn new() -> Self {
+        Self::from_config(&crate::config::Config::default())
+    }
+
+    pub fn from_config(config: &crate::config::Config) -> Self {
+        let adb_client = if config.android_fast_path {
+            AdbClient::from_host_port(&config.adb_host, config.adb_port)
+                .ok()
+                .map(Arc::new)
+        } else {
+            None
+        };
+        let daemon = adb_client.as_ref().and_then(|client| {
+            if config.android_daemon {
+                Some(Arc::new(DaemonManager::new(
+                    Arc::clone(client),
+                    DaemonConfig {
+                        enabled: true,
+                        device_port: config.android_daemon_port,
+                        quiet_ms: config.android_daemon_quiet_ms,
+                        startup_timeout_ms: 1500,
+                    },
+                )))
+            } else {
+                None
+            }
+        });
         Self {
             adb: PathBuf::from("adb"),
             screen_sizes: Arc::new(Mutex::new(HashMap::new())),
+            adb_client,
+            daemon,
+            fast_path: config.android_fast_path,
         }
     }
 
+    /// Legacy/testing constructor: uses the given adb binary only (no socket/daemon).
     pub fn with_adb(path: impl Into<PathBuf>) -> Self {
         Self {
             adb: path.into(),
             screen_sizes: Arc::new(Mutex::new(HashMap::new())),
+            adb_client: None,
+            daemon: None,
+            fast_path: false,
         }
     }
 
@@ -85,6 +123,88 @@ impl AndroidDriver {
             );
         }
         Ok(output.stdout)
+    }
+
+    fn adb_client(&self) -> Option<&AdbClient> {
+        self.adb_client.as_deref()
+    }
+
+    fn daemon(&self) -> Option<&DaemonManager> {
+        self.daemon.as_deref()
+    }
+
+    pub async fn wait_idle_daemon(
+        &self,
+        device_id: &str,
+        quiet_ms: u64,
+        timeout_ms: u64,
+    ) -> anyhow::Result<Option<bool>> {
+        if let Some(daemon) = self.daemon() {
+            match daemon.wait_idle(device_id, quiet_ms, timeout_ms).await {
+                Ok(v) => return Ok(Some(v)),
+                Err(_) => {
+                    // fall back to polling
+                }
+            }
+        }
+        Ok(None)
+    }
+
+    /// Fast path: run an adb subcommand via socket when possible, else legacy process.
+    /// `args` is the full adb argv (e.g. ["-s","ser","shell","wm","size"]).
+    async fn run_string_fast(&self, args: &[&str]) -> Result<String> {
+        if self.fast_path {
+            if let Some(out) = self.try_socket_string(args).await {
+                return out;
+            }
+        }
+        self.run_string(args).await
+    }
+
+    async fn run_bytes_fast(&self, args: &[&str]) -> Result<Vec<u8>> {
+        if self.fast_path {
+            if let Some(out) = self.try_socket_bytes(args).await {
+                return out;
+            }
+        }
+        self.run_bytes(args).await
+    }
+
+    async fn try_socket_string(&self, args: &[&str]) -> Option<Result<String>> {
+        let client = self.adb_client()?;
+        self.try_socket_bytes_with(client, args).await.map(|r| {
+            r.and_then(|b| String::from_utf8(b).context("adb socket output was not UTF-8"))
+        })
+    }
+
+    async fn try_socket_bytes(&self, args: &[&str]) -> Option<Result<Vec<u8>>> {
+        let client = self.adb_client()?;
+        self.try_socket_bytes_with(client, args).await
+    }
+
+    async fn try_socket_bytes_with(
+        &self,
+        client: &AdbClient,
+        args: &[&str],
+    ) -> Option<Result<Vec<u8>>> {
+        // Supported shapes:
+        // host:devices-l => ["devices","-l"]
+        // serial exec-out ... => ["-s", serial, "exec-out", ...]
+        // serial shell ...    => ["-s", serial, "shell", ...]
+        if args == ["devices", "-l"] {
+            return Some(client.devices_l().await.map(|s| s.into_bytes()));
+        }
+        if args.len() >= 4 && args[0] == "-s" {
+            let serial = args[1];
+            let mode = args[2];
+            let cmd = shell_join(&args[3..]);
+            return Some(match mode {
+                "exec-out" => client.exec_bytes(serial, &cmd).await,
+                "shell" => client.shell_bytes(serial, &cmd).await,
+                _ => return None,
+            });
+        }
+        None
     }
 }
 
@@ -197,6 +317,36 @@ pub fn escape_android_text(text: &str) -> String {
     out
 }
 
+fn shell_join(args: &[&str]) -> String {
+    // Minimal quoting for adb shell service. Our internal callers pass simple tokens.
+    args.iter()
+        .map(|a| {
+            if a.is_empty() {
+                "''".to_string()
+            } else if a.bytes().all(|b| {
+                b.is_ascii_alphanumeric()
+                    || matches!(
+                        b,
+                        b'.' | b'_' | b':' | b'/' | b'@' | b'=' | b'+' | b'-' | b',' | b'%' | b'\\'
+                    )
+            }) {
+                (*a).to_string()
+            } else {
+                let mut out = String::from("'");
+                for ch in a.chars() {
+                    if ch == '\'' {
+                        out.push_str("'\"'\"'");
+                    } else {
+                        out.push(ch);
+                    }
+                }
+                out.push('\'');
+                out
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
 fn log_priority(line: &str) -> u8 {
     let mut fields = line.split_whitespace();
     let first = fields.next().unwrap_or("");
@@ -233,7 +383,7 @@ pub(crate) fn filter_logs(logcat: &str, level: LogLevel, filter: Option<&str>) -
 
 impl DeviceDriver for AndroidDriver {
     async fn list_devices(&self) -> Result<Vec<DeviceInfo>> {
-        let output = self.run_string(&["devices", "-l"]).await?;
+        let output = self.run_string_fast(&["devices", "-l"]).await?;
         let mut devices = parse_adb_devices(&output);
         let mut pending = tokio::task::JoinSet::new();
         for (index, device) in devices.iter().enumerate() {
@@ -242,7 +392,7 @@ impl DeviceDriver for AndroidDriver {
                 let driver = self.clone();
                 pending.spawn(async move {
                     let version = driver
-                        .run_string(&[
+                        .run_string_fast(&[
                             "-s",
                             &serial,
                             "shell",
@@ -270,7 +420,7 @@ impl DeviceDriver for AndroidDriver {
             return Ok(size);
         }
         let output = self
-            .run_string(&["-s", device_id, "shell", "wm", "size"])
+            .run_string_fast(&["-s", device_id, "shell", "wm", "size"])
             .await?;
         let size = parse_wm_size(&output)
             .ok_or_else(|| anyhow!("could not parse screen size from: {output}"))?;
@@ -280,16 +430,48 @@ impl DeviceDriver for AndroidDriver {
 
     async fn foreground_package(&self, device_id: &str) -> Result<String> {
         let output = self
-            .run_string(&["-s", device_id, "shell", "dumpsys", "window", "windows"])
+            .run_string_fast(&["-s", device_id, "shell", "dumpsys", "window", "windows"])
             .await?;
         Ok(parse_android_foreground(&output))
     }
 
     async fn dump_ui_tree(&self, device_id: &str) -> Result<UiTreeDump> {
-        // `exec-out` (not `shell`): uiautomator writes the XML to /dev/tty, and
-        // only exec-out wires that to adb's stdout. Through `shell` the device
-        // has no tty and the dump silently comes back empty.
-        let dump_args = [
+        let foreground_args = ["-s", device_id, "shell", "dumpsys", "window", "windows"];
+
+        // Fast path: persistent on-device daemon (no /sdcard I/O, no cold JVM).
+        if let Some(daemon) = self.daemon() {
+            let fg = self.run_string_fast(&foreground_args);
+            let dump = daemon.dump_xml(device_id);
+            match tokio::join!(dump, fg) {
+                (Ok(xml), fg_res) => {
+                    if let Ok(root) = parse_android_xml(&xml) {
+                        let foreground_output = fg_res.unwrap_or_default();
+                        return Ok(UiTreeDump {
+                            foreground: parse_android_foreground(&foreground_output),
+                            raw_bytes: xml.len(),
+                            root,
+                        });
+                    }
+                    // Parse error => fall back to legacy dump.
+                    daemon.mark_unavailable(device_id).await;
+                }
+                (Err(_), _) => {
+                    // Daemon unavailable; fall through to legacy/fast adb path.
+                }
+            }
+        }
+
+        // Prefer compressed dump streamed to stdout (no /sdcard I/O). Fallback to /dev/tty.
+        let dump_args_compressed = [
+            "-s",
+            device_id,
+            "exec-out",
+            "uiautomator",
+            "dump",
+            "--compressed",
+            "/proc/self/fd/1",
+        ];
+        let dump_args_tty = [
             "-s",
             device_id,
             "exec-out",
@@ -297,11 +479,14 @@ impl DeviceDriver for AndroidDriver {
             "dump",
             "/dev/tty",
         ];
-        let foreground_args = ["-s", device_id, "shell", "dumpsys", "window", "windows"];
-        let (xml_result, foreground_result) = tokio::join!(
-            self.run_string(&dump_args),
-            self.run_string(&foreground_args)
-        );
+        let dump_fut = async {
+            match self.run_string_fast(&dump_args_compressed).await {
+                Ok(xml) if xml.contains("<hierarchy") => Ok(xml),
+                _ => self.run_string_fast(&dump_args_tty).await,
+            }
+        };
+        let (xml_result, foreground_result) =
+            tokio::join!(dump_fut, self.run_string_fast(&foreground_args));
         let xml =
             xml_result.with_context(|| format!("dumping uiautomator hierarchy for {device_id}"))?;
         let root = parse_android_xml(&xml)
@@ -315,31 +500,36 @@ impl DeviceDriver for AndroidDriver {
     }
 
     async fn tap(&self, device_id: &str, x: i32, y: i32, long_press: bool) -> Result<()> {
-        let x = x.to_string();
-        let y = y.to_string();
+        if let Some(daemon) = self.daemon() {
+            if daemon.tap(device_id, x, y, long_press).await.is_ok() {
+                return Ok(());
+            }
+        }
+        let xs = x.to_string();
+        let ys = y.to_string();
         if long_press {
-            self.run_string(&[
+            self.run_string_fast(&[
                 "-s",
                 device_id,
                 "shell",
                 "input",
                 "swipe",
-                x.as_str(),
-                y.as_str(),
-                x.as_str(),
-                y.as_str(),
+                xs.as_str(),
+                ys.as_str(),
+                xs.as_str(),
+                ys.as_str(),
                 "800",
             ])
             .await?;
         } else {
-            self.run_string(&[
+            self.run_string_fast(&[
                 "-s",
                 device_id,
                 "shell",
                 "input",
                 "tap",
-                x.as_str(),
-                y.as_str(),
+                xs.as_str(),
+                ys.as_str(),
             ])
             .await?;
         }
@@ -347,8 +537,13 @@ impl DeviceDriver for AndroidDriver {
     }
 
     async fn input_text(&self, device_id: &str, text: &str, submit: bool) -> Result<()> {
+        if let Some(daemon) = self.daemon() {
+            if daemon.input_text(device_id, text, submit).await.is_ok() {
+                return Ok(());
+            }
+        }
         let escaped = escape_android_text(text);
-        self.run_string(&["-s", device_id, "shell", "input", "text", escaped.as_str()])
+        self.run_string_fast(&["-s", device_id, "shell", "input", "text", escaped.as_str()])
             .await?;
         if submit {
             self.press_key(device_id, DeviceKey::Enter).await?;
@@ -364,30 +559,44 @@ impl DeviceDriver for AndroidDriver {
     ) -> Result<()> {
         let (width, height) = self.screen_size(device_id).await?;
         let (x1, y1, x2, y2) = sweep_coords(direction, width, height);
-        let x1 = x1.to_string();
-        let y1 = y1.to_string();
-        let x2 = x2.to_string();
-        let y2 = y2.to_string();
-        let duration_ms = duration_ms.to_string();
-        self.run_string(&[
+        if let Some(daemon) = self.daemon() {
+            if daemon
+                .swipe(device_id, x1, y1, x2, y2, duration_ms)
+                .await
+                .is_ok()
+            {
+                return Ok(());
+            }
+        }
+        let x1s = x1.to_string();
+        let y1s = y1.to_string();
+        let x2s = x2.to_string();
+        let y2s = y2.to_string();
+        let dms = duration_ms.to_string();
+        self.run_string_fast(&[
             "-s",
             device_id,
             "shell",
             "input",
             "swipe",
-            x1.as_str(),
-            y1.as_str(),
-            x2.as_str(),
-            y2.as_str(),
-            duration_ms.as_str(),
+            x1s.as_str(),
+            y1s.as_str(),
+            x2s.as_str(),
+            y2s.as_str(),
+            dms.as_str(),
         ])
         .await?;
         Ok(())
     }
 
     async fn press_key(&self, device_id: &str, key: DeviceKey) -> Result<()> {
+        if let Some(daemon) = self.daemon() {
+            if daemon.key(device_id, key.keycode()).await.is_ok() {
+                return Ok(());
+            }
+        }
         let keycode = key.keycode().to_string();
-        self.run_string(&[
+        self.run_string_fast(&[
             "-s",
             device_id,
             "shell",
@@ -407,7 +616,7 @@ impl DeviceDriver for AndroidDriver {
     ) -> Result<String> {
         match action {
             AppAction::Launch => {
-                self.run_string(&[
+                self.run_string_fast(&[
                     "-s",
                     device_id,
                     "shell",
@@ -421,15 +630,15 @@ impl DeviceDriver for AndroidDriver {
                 .await
             }
             AppAction::Stop => {
-                self.run_string(&["-s", device_id, "shell", "am", "force-stop", target])
+                self.run_string_fast(&["-s", device_id, "shell", "am", "force-stop", target])
                     .await
             }
             AppAction::ClearData => {
-                self.run_string(&["-s", device_id, "shell", "pm", "clear", target])
+                self.run_string_fast(&["-s", device_id, "shell", "pm", "clear", target])
                     .await
             }
             AppAction::OpenDeeplink => {
-                self.run_string(&[
+                self.run_string_fast(&[
                     "-s",
                     device_id,
                     "shell",
@@ -448,13 +657,13 @@ impl DeviceDriver for AndroidDriver {
 
     async fn set_stay_awake(&self, device_id: &str, enabled: bool) -> Result<()> {
         let value = if enabled { "true" } else { "false" };
-        self.run_string(&["-s", device_id, "shell", "svc", "power", "stayon", value])
+        self.run_string_fast(&["-s", device_id, "shell", "svc", "power", "stayon", value])
             .await?;
         Ok(())
     }
 
     async fn screenshot_png(&self, device_id: &str) -> Result<Vec<u8>> {
-        self.run_bytes(&["-s", device_id, "exec-out", "screencap", "-p"])
+        self.run_bytes_fast(&["-s", device_id, "exec-out", "screencap", "-p"])
             .await
     }
 
