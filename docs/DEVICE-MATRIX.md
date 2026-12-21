@@ -38,3 +38,8 @@ Per-device capture:
 - `doctor --json` output
 - tap/swipe normal + forced timings/mode
 - any errors/log tail (`/data/local/tmp/phonecut-agent.log`)
+
+## Coverage status
+- Verified on: `192.168.18.15:38919` (OPPO CPH2591, Android 15) — self-targeted instrumentation + UiAutomation fast path, plus forced shell fallback.
+- Not yet captured: emulator/Pixel/Samsung. This is a documented coverage limitation; use the script above to capture additional devices and add results here.
+- Expected behavior if `doctor` reports `has_ui_automation:false` or `reachable:false`: phonecut falls back to legacy `adb`/`uiautomator dump`; fast-path timings are not applicable.
