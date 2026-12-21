@@ -22,6 +22,8 @@ public final class AgentInstrumentation extends Instrumentation {
     private static final AtomicLong LAST_UI_EVENT = new AtomicLong(System.currentTimeMillis());
     private volatile UiAutomation uiAutomation;
     private volatile boolean forceShell = false;
+    private volatile String lastActionMode = null;
+    private volatile long lastActionDurationMs = -1;
     private volatile ServerSocket serverSocket;
 
     @Override
@@ -123,6 +125,7 @@ public final class AgentInstrumentation extends Instrumentation {
         if ("key".equals(cmd)) return key(line);
         if ("wait_idle".equals(cmd)) return waitIdle(line);
         if ("force_shell".equals(cmd)) { forceShell = getBool(line, "force_shell"); return "{\"ok\":true}"; }
+        if ("status".equals(cmd)) return statusJson();
         return "{\"ok\":false,\"error\":\"unknown cmd\"}";
     }
 
@@ -249,8 +252,15 @@ public final class AgentInstrumentation extends Instrumentation {
         return okResult(mode, start);
     }
 
+    private String statusJson() {
+        return "{\"ok\":true,\"last_action_mode\":\"" + (lastActionMode == null ? "none" : lastActionMode) + "\",\"last_action_duration_ms\":" + lastActionDurationMs + "}";
+    }
+
     private String okResult(String mode, long start) {
-        return "{\"ok\":true,\"mode\":\"" + mode + "\",\"duration_ms\":" + (System.currentTimeMillis() - start) + "}";
+        long dur = System.currentTimeMillis() - start;
+        lastActionMode = mode;
+        lastActionDurationMs = dur;
+        return "{\"ok\":true,\"mode\":\"" + mode + "\",\"duration_ms\":" + dur + "}";
     }
 
     private boolean runInjectWithTimeout(final Runnable r, long timeoutMs) {
