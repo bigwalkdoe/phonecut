@@ -6,7 +6,7 @@ On-device instrumentation daemon used by phonecut for fast UI dumps/actions.
 - Package: `com.phonecut.agent`
 - Components:
   - `AgentInstrumentation` - instrumentation entrypoint (`am instrument`) that starts the NDJSON daemon on `127.0.0.1:9008`
-  - `StatusActivity` - launcher/status UI (shows daemon reachability/ping)
+  - `StatusActivity` - launcher/status UI (live daemon health, recent action history, start/diagnostics actions)
 - Manifest is self-targeted (`targetPackage=com.phonecut.agent`) so it can run on stock devices without platform signature.
 
 ## Build
@@ -48,3 +48,4 @@ Tap/swipe use hybrid injection with shell fallback; responses include `mode` (`u
 
 - Device matrix/repeatable test: `scripts/android-device-matrix.sh`
 - Force shell fallback for testing: send `{"cmd":"force_shell","force_shell":true}` (reset with `false`)
+- NDJSON `ping` and `stats` include `last_action_mode`, `last_action_duration_ms`, and the last 10 actionable commands (`history`, newest first: `ts`, `method`, `duration_ms`, `ok`). Telemetry commands (`ping`, `status`, `force_shell`) are not added to the history so polling does not crowd out real actions.

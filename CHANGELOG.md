@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Socket-first warm connect for standalone CLI calls (skips forward/pm-path/bootstrap when daemon is already warm/reachable).
 - `phonecut doctor` now reports daemon reachability and `ui_automation` availability.
 - Daemon protocol smoke tests and real-device benchmark documentation.
+- Agent status screen rebuilt as a dark diagnostics dashboard: live health pill, metric grid, conditional OEM hint, last-10 action history, primary/secondary actions, and copyable diagnostics JSON.
+- `ping`/`stats` now expose a synchronized 10-entry ring buffer of recent actionable commands (`ts`, `method`, `duration_ms`, `ok`, newest first).
 
 ### Changed
 - Android fallback dump path now tries `uiautomator dump --compressed /proc/self/fd/1` before `/dev/tty`.
