@@ -21,3 +21,7 @@
 ## Internal track (if adopted)
 - Update mechanism: versionCode-based bootstrap via phonecut; publish new release APKs with increasing versionCode.
 - Privacy/data notes: document that the agent enables UI automation and is local-only; restrict installation to trusted devices.
+
+## Release strategy
+- Tag push (`v*`): builds all binaries + Android agent APKs, verifies APKs with `apksigner verify --print-certs`, prints SHA256 checksums, and publishes/updates the GitHub Release.
+- Manual `workflow_dispatch` on `main`: builds and verifies artifacts (debug APK, and release APK when keystore secrets are configured) as workflow artifacts only; it does not publish a release or require a tag.
