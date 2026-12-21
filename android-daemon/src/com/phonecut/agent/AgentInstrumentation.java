@@ -21,6 +21,7 @@ public final class AgentInstrumentation extends Instrumentation {
     private static final int PORT = 9008;
     private static final AtomicLong LAST_UI_EVENT = new AtomicLong(System.currentTimeMillis());
     private volatile UiAutomation uiAutomation;
+    private volatile boolean forceShell = false;
     private volatile ServerSocket serverSocket;
 
     @Override
@@ -121,6 +122,7 @@ public final class AgentInstrumentation extends Instrumentation {
         if ("input_text".equals(cmd)) return inputText(line);
         if ("key".equals(cmd)) return key(line);
         if ("wait_idle".equals(cmd)) return waitIdle(line);
+        if ("force_shell".equals(cmd)) { forceShell = getBool(line, "force_shell"); return "{\"ok\":true}"; }
         return "{\"ok\":false,\"error\":\"unknown cmd\"}";
     }
 
@@ -185,7 +187,7 @@ public final class AgentInstrumentation extends Instrumentation {
         int y = getInt(line, "y", 0);
         final long start = System.currentTimeMillis();
         String mode;
-        if (uiAutomation != null) {
+        if (uiAutomation != null && !forceShell) {
             final int fx = x, fy = y;
             final boolean fl = longPress;
             if (runInjectWithTimeout(new Runnable() {
@@ -217,7 +219,7 @@ public final class AgentInstrumentation extends Instrumentation {
         long dur = getLong(line, "duration_ms", 200);
         final long start = System.currentTimeMillis();
         String mode;
-        if (uiAutomation != null) {
+        if (uiAutomation != null && !forceShell) {
             final int fx1=x1,fy1=y1,fx2=x2,fy2=y2; final long fdur=dur;
             if (runInjectWithTimeout(new Runnable() {
                 @Override public void run() {

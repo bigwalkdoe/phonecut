@@ -105,6 +105,15 @@ jobs:
           else
             echo "Release keystore secrets not configured; shipping debug APK only."
           fi
+      - name: Verify release APK and print checksums
+        run: |
+          set -euo pipefail
+          if [ -f dist/phonecut-agent-release-${GITHUB_REF_NAME}.apk ]; then
+            "$ANDROID_SDK_ROOT/build-tools/35.0.0/apksigner" verify --print-certs "dist/phonecut-agent-release-${GITHUB_REF_NAME}.apk"
+            sha256sum "dist/phonecut-agent-release-${GITHUB_REF_NAME}.apk" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No release APK built (secrets not configured); skipping verify."
+          fi
       - name: Checksums
         run: |
           cd dist

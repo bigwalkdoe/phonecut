@@ -41,3 +41,10 @@ phonecut also auto-bootstraps/updates the embedded agent when missing or older (
 ## Distribute
 - Share `android-daemon/phonecut-agent-release.apk` (release-signed) + SHA256 checksum.
 - Keep the release keystore private; rotate credentials if exposed.
+
+## Hybrid injection & device matrix
+
+Tap/swipe use hybrid injection with shell fallback; responses include `mode` (`ui_injection`/`shell_fallback`) and `duration`.
+
+- Device matrix/repeatable test: `scripts/android-device-matrix.sh`
+- Force shell fallback for testing: send `{"cmd":"force_shell","force_shell":true}` (reset with `false`)
