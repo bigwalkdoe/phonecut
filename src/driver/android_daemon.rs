@@ -206,15 +206,37 @@ impl DaemonManager {
 
     async fn try_start_remote(&self, serial: &str) -> Result<()> {
         // Prefer installed instrumentation APK (UiAutomation-capable on Android 14/15).
+        const AGENT_APK: &[u8] = include_bytes!("../../android-daemon/phonecut-agent.apk");
+        const AGENT_VERSION_CODE: u32 = 3;
+
         let pkg = self
             .adb
             .shell_string(serial, "pm path com.phonecut.agent 2>/dev/null || true")
             .await
             .unwrap_or_default();
-        const AGENT_APK: &[u8] = include_bytes!("../../android-daemon/phonecut-agent.apk");
-        let need_install = !pkg.contains("package:");
+        let mut need_install = !pkg.contains("package:");
+        if !need_install {
+            // Auto-update when an older agent is installed.
+            let dumpsys = self
+                .adb
+                .shell_string(
+                    serial,
+                    "dumpsys package com.phonecut.agent 2>/dev/null | grep versionCode= | head -1",
+                )
+                .await
+                .unwrap_or_default();
+            let installed_vc = dumpsys
+                .split('=')
+                .nth(1)
+                .and_then(|v| v.split_whitespace().next())
+                .and_then(|v| v.trim().parse::<u32>().ok())
+                .unwrap_or(0);
+            if installed_vc < AGENT_VERSION_CODE {
+                need_install = true;
+            }
+        }
         if need_install {
-            // One-time bootstrap: push+install APK. Uses adb binary for push (sync not implemented); hot path stays socket-based.
+            // Bootstrap/update: push+install APK. Uses adb binary for push (sync not implemented); hot path stays socket-based.
             let tmp = std::env::temp_dir().join("phonecut-agent.apk");
             std::fs::write(&tmp, AGENT_APK).context("writing phonecut-agent.apk")?;
             let _ = tokio::process::Command::new("adb")

@@ -1,0 +1,43 @@
+# phonecut-agent (Android)
+
+On-device instrumentation daemon used by phonecut for fast UI dumps/actions.
+
+## What it is
+- Package: `com.phonecut.agent`
+- Components:
+  - `AgentInstrumentation` - instrumentation entrypoint (`am instrument`) that starts the NDJSON daemon on `127.0.0.1:9008`
+  - `StatusActivity` - launcher/status UI (shows daemon reachability/ping)
+- Manifest is self-targeted (`targetPackage=com.phonecut.agent`) so it can run on stock devices without platform signature.
+
+## Build
+
+Prereqs: Android SDK (`build-tools;35.0.0`, `platforms;android-35`), JDK.
+
+```sh
+# debug-signed (local debug keystore)
+./android-daemon/build.sh debug
+
+# release-signed (keystore outside repo)
+PHONECUT_KEYSTORE=~/.local/phonecut-release.keystore \
+PHONECUT_KEYSTORE_PASS=*** \
+PHONECUT_KEY_ALIAS=phonecut-release \
+./android-daemon/build.sh release
+```
+
+Outputs:
+- `android-daemon/phonecut-agent.apk` (debug)
+- `android-daemon/phonecut-agent-release.apk` (release)
+
+## Install / run
+
+```sh
+adb install -r -t android-daemon/phonecut-agent-release.apk
+adb shell am instrument -w -e port 9008 com.phonecut.agent/.AgentInstrumentation
+phonecut doctor
+```
+
+phonecut also auto-bootstraps/updates the embedded agent when missing or older (versionCode check).
+
+## Distribute
+- Share `android-daemon/phonecut-agent-release.apk` (release-signed) + SHA256 checksum.
+- Keep the release keystore private; rotate credentials if exposed.
