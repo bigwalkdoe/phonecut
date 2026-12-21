@@ -183,7 +183,8 @@ public final class AgentInstrumentation extends Instrumentation {
     private String tap(String line, boolean longPress) throws Exception {
         int x = getInt(line, "x", 0);
         int y = getInt(line, "y", 0);
-        // Hybrid: try UiAutomation injection with timeout, then fallback to shell input.
+        final long start = System.currentTimeMillis();
+        String mode;
         if (uiAutomation != null) {
             final int fx = x, fy = y;
             final boolean fl = longPress;
@@ -198,21 +199,24 @@ public final class AgentInstrumentation extends Instrumentation {
                     } catch (Throwable ignored) {}
                 }
             }, 1200)) {
-                return "{\"ok\":true}";
+                return okResult("ui_injection", start);
+            } else {
+                mode = "shell_fallback";
             }
-        }
-        if (longPress) {
-            runCmd("input swipe " + x + " " + y + " " + x + " " + y + " 800");
         } else {
-            runCmd("input tap " + x + " " + y);
+            mode = "shell_fallback";
         }
-        return "{\"ok\":true}";
+        if (longPress) runCmd("input swipe " + x + " " + y + " " + x + " " + y + " 800");
+        else runCmd("input tap " + x + " " + y);
+        return okResult(mode, start);
     }
 
     private String swipe(String line) throws Exception {
         int x1 = getInt(line, "x", 0), y1 = getInt(line, "y", 0);
         int x2 = getInt(line, "x2", 0), y2 = getInt(line, "y2", 0);
         long dur = getLong(line, "duration_ms", 200);
+        final long start = System.currentTimeMillis();
+        String mode;
         if (uiAutomation != null) {
             final int fx1=x1,fy1=y1,fx2=x2,fy2=y2; final long fdur=dur;
             if (runInjectWithTimeout(new Runnable() {
@@ -232,11 +236,19 @@ public final class AgentInstrumentation extends Instrumentation {
                     } catch (Throwable ignored) {}
                 }
             }, Math.max(1500, dur + 1000))) {
-                return "{\"ok\":true}";
+                return okResult("ui_injection", start);
+            } else {
+                mode = "shell_fallback";
             }
+        } else {
+            mode = "shell_fallback";
         }
         runCmd("input swipe " + x1 + " " + y1 + " " + x2 + " " + y2 + " " + dur);
-        return "{\"ok\":true}";
+        return okResult(mode, start);
+    }
+
+    private String okResult(String mode, long start) {
+        return "{\"ok\":true,\"mode\":\"" + mode + "\",\"duration_ms\":" + (System.currentTimeMillis() - start) + "}";
     }
 
     private boolean runInjectWithTimeout(final Runnable r, long timeoutMs) {

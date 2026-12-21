@@ -36,7 +36,7 @@ adb shell am instrument -w -e port 9008 com.phonecut.agent/.AgentInstrumentation
 phonecut doctor
 ```
 
-phonecut also auto-bootstraps/updates the embedded agent when missing or older (versionCode check). A tag-triggered CI job (`android-agent` in `.github/workflows/release.yml`) builds the debug APK and, if release keystore secrets are configured (`PHONECUT_ANDROID_KEYSTORE_BASE64`, `PHONECUT_ANDROID_KEYSTORE_PASS`, `PHONECUT_ANDROID_KEY_ALIAS`, `PHONECUT_ANDROID_KEY_PASS`), builds and uploads the release-signed APK as well.
+phonecut also auto-bootstraps/updates the embedded agent when missing or older (versionCode check). Tap/swipe use hybrid injection with shell fallback; responses include mode (`ui_injection`/`shell_fallback`) and duration. Device-side validation can run tap/swipe and compare success/time against fallback. A tag-triggered CI job (`android-agent` in `.github/workflows/release.yml`) builds the debug APK and, if release keystore secrets are configured (`PHONECUT_ANDROID_KEYSTORE_BASE64`, `PHONECUT_ANDROID_KEYSTORE_PASS`, `PHONECUT_ANDROID_KEY_ALIAS`, `PHONECUT_ANDROID_KEY_PASS`), builds and uploads the release-signed APK as well.
 
 ## Distribute
 - Share `android-daemon/phonecut-agent-release.apk` (release-signed) + SHA256 checksum.
