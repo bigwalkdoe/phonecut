@@ -54,8 +54,69 @@ jobs:
           path: dist/*.tar.gz
           if-no-files-found: error
 
+  android-agent:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Download tag source
+        run: |
+          curl -sSL -H "Authorization: Bearer ${{ github.token }}" \
+            -H "Accept: application/vnd.github.raw+json" \
+            "https://api.github.com/repos/${{ github.repository }}/tarball/${{ github.ref_name }}" \
+            | tar -xz --strip-components=1
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install Android SDK components
+        run: |
+          set -euo pipefail
+          SDK_ROOT="$HOME/android-sdk"
+          mkdir -p "$SDK_ROOT/cmdline-tools"
+          curl -fsSL -o /tmp/cmdline-tools.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+          unzip -q /tmp/cmdline-tools.zip -d "$SDK_ROOT/cmdline-tools"
+          mv "$SDK_ROOT/cmdline-tools/cmdline-tools" "$SDK_ROOT/cmdline-tools/latest"
+          yes | "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_ROOT" --licenses >/dev/null
+          "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_ROOT" "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+      - name: Build debug APK
+        run: |
+          mkdir -p dist
+          ./android-daemon/build.sh debug
+          cp android-daemon/phonecut-agent.apk dist/phonecut-agent-debug-${GITHUB_REF_NAME}.apk
+      - name: Build release-signed APK (when secrets present)
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.PHONECUT_ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASS: ${{ secrets.PHONECUT_ANDROID_KEYSTORE_PASS }}
+          ANDROID_KEY_ALIAS: ${{ secrets.PHONECUT_ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASS: ${{ secrets.PHONECUT_ANDROID_KEY_PASS }}
+        run: |
+          set -euo pipefail
+          if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ] && [ -n "${ANDROID_KEYSTORE_PASS:-}" ]; then
+            KS="$RUNNER_TEMP/phonecut-release.keystore"
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$KS"
+            PHONECUT_KEYSTORE="$KS" \
+            PHONECUT_KEYSTORE_PASS="$ANDROID_KEYSTORE_PASS" \
+            PHONECUT_KEY_PASS="${ANDROID_KEY_PASS:-$ANDROID_KEYSTORE_PASS}" \
+            PHONECUT_KEY_ALIAS="${ANDROID_KEY_ALIAS:-phonecut-release}" \
+            ./android-daemon/build.sh release
+            cp android-daemon/phonecut-agent-release.apk dist/phonecut-agent-release-${GITHUB_REF_NAME}.apk
+          else
+            echo "Release keystore secrets not configured; shipping debug APK only."
+          fi
+      - name: Checksums
+        run: |
+          cd dist
+          sha256sum ./*.apk > SHA256SUMS-android-agent
+      - uses: actions/upload-artifact@v4
+        with:
+          name: phonecut-android-agent
+          path: dist/*
+          if-no-files-found: error
+
   release:
-    needs: build
+    needs: [build, android-agent]
     runs-on: ubuntu-latest
     permissions:
       contents: write
