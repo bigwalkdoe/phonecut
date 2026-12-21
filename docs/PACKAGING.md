@@ -25,3 +25,4 @@
 ## Release strategy
 - Tag push (`v*`): builds all binaries + Android agent APKs, verifies APKs with `apksigner verify --print-certs`, prints SHA256 checksums, and publishes/updates the GitHub Release.
 - Manual `workflow_dispatch` on `main`: builds and verifies artifacts (debug APK, and release APK when keystore secrets are configured) as workflow artifacts only; it does not publish a release or require a tag.
+- The repository currently has `PHONECUT_ANDROID_KEYSTORE_BASE64`, `PHONECUT_ANDROID_KEYSTORE_PASS`, `PHONECUT_ANDROID_KEY_ALIAS`, and `PHONECUT_ANDROID_KEY_PASS` configured, so tag/manual runs build the release-signed APK and verify it with `apksigner verify --print-certs` plus SHA256. Verified on run `50788436195` (release APK `b0903b06060d863cc48d26cceb8801dd75eef21315d77959acbe3b7452d38d90`, cert SHA-256 `5187eaa94bfbeaed31ddda66b37de9bf8bb24fd76656490b4a3df023a6480261`).
