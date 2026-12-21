@@ -40,6 +40,9 @@ Per-device capture:
 - any errors/log tail (`/data/local/tmp/phonecut-agent.log`)
 
 ## Coverage status
-- Verified on: `192.168.18.15:38919` (OPPO CPH2591, Android 15) — self-targeted instrumentation + UiAutomation fast path, plus forced shell fallback.
+- Verified on: `adb-5H75BEQCNRTKLV5L-ZLEAnP._adb-tls-connect._tcp` (OPPO CPH2591, Android 15, 720×1612 @ 320dpi) — self-targeted instrumentation + UiAutomation fast path, plus forced shell fallback.
+  - `doctor`: daemon `reachable:true`, `has_ui_automation:true`; `healthy:false` only because simctl/idb (iOS tools) are not installed on this Linux host — expected.
+  - normal tap → `ui_injection` (~1.0s); normal swipe → `shell_fallback` (~2.4s); forced shell tap/swipe → `shell_fallback` (~0.5s).
+  - `StatusActivity` renders all elements within screen bounds (max bottom = 1612 = screen height), no ScrollView → no scrolling required. History ring buffer (`ping`/`stats`) returns clean `ts`/`method`/`duration_ms`/`ok` entries.
 - Not yet captured: emulator/Pixel/Samsung. This is a documented coverage limitation; use the script above to capture additional devices and add results here.
 - Expected behavior if `doctor` reports `has_ui_automation:false` or `reachable:false`: phonecut falls back to legacy `adb`/`uiautomator dump`; fast-path timings are not applicable.
