@@ -36,6 +36,24 @@ pub struct Config {
     /// Ceiling for the idle-detection polling window in milliseconds.
     #[serde(default = "default_max_settle_ms")]
     pub max_settle_ms: u64,
+    /// Use direct ADB server socket (127.0.0.1:5037) instead of spawning adb.
+    #[serde(default = "default_true")]
+    pub android_fast_path: bool,
+    /// Try the persistent on-device daemon for Android (falls back automatically).
+    #[serde(default = "default_true")]
+    pub android_daemon: bool,
+    /// ADB server host for direct socket mode.
+    #[serde(default = "default_adb_host")]
+    pub adb_host: String,
+    /// ADB server port for direct socket mode.
+    #[serde(default = "default_adb_port")]
+    pub adb_port: u16,
+    /// On-device daemon TCP port (forward target).
+    #[serde(default = "default_daemon_port")]
+    pub android_daemon_port: u16,
+    /// Quiet window (ms) for daemon event-driven idle wait.
+    #[serde(default = "default_daemon_quiet_ms")]
+    pub android_daemon_quiet_ms: u64,
 }
 
 impl Default for Config {
@@ -52,6 +70,12 @@ impl Default for Config {
             settle_profile: None,
             idle_detection: true,
             max_settle_ms: 3_000,
+            android_fast_path: true,
+            android_daemon: true,
+            adb_host: default_adb_host(),
+            adb_port: default_adb_port(),
+            android_daemon_port: default_daemon_port(),
+            android_daemon_quiet_ms: default_daemon_quiet_ms(),
         }
     }
 }
@@ -72,6 +96,22 @@ fn default_true() -> bool {
 
 fn default_max_settle_ms() -> u64 {
     3_000
+}
+
+fn default_adb_host() -> String {
+    "127.0.0.1".to_string()
+}
+
+fn default_adb_port() -> u16 {
+    5037
+}
+
+fn default_daemon_port() -> u16 {
+    9008
+}
+
+fn default_daemon_quiet_ms() -> u64 {
+    50
 }
 
 /// Platform settle profiles (milliseconds). Explicit per-call `settle_ms`
@@ -277,6 +317,33 @@ fn apply_env_overrides(
     }
     if let Some(value) = lookup("PHONECUT_MAX_SETTLE_MS") {
         config.max_settle_ms = parse_settle_ms(Some(&value))?;
+    }
+    if let Some(value) = lookup("PHONECUT_ANDROID_FAST_PATH") {
+        config.android_fast_path = parse_bool(Some(&value)).unwrap_or(config.android_fast_path);
+    }
+    if let Some(value) = lookup("PHONECUT_ANDROID_DAEMON") {
+        config.android_daemon = parse_bool(Some(&value)).unwrap_or(config.android_daemon);
+    }
+    if let Some(value) = lookup("PHONECUT_ADB_HOST") {
+        let v = value.trim();
+        if !v.is_empty() {
+            config.adb_host = v.to_string();
+        }
+    }
+    if let Some(value) = lookup("PHONECUT_ADB_PORT") {
+        config.adb_port = value
+            .trim()
+            .parse::<u16>()
+            .with_context(|| format!("invalid PHONECUT_ADB_PORT value {value:?}"))?;
+    }
+    if let Some(value) = lookup("PHONECUT_ANDROID_DAEMON_PORT") {
+        config.android_daemon_port = value
+            .trim()
+            .parse::<u16>()
+            .with_context(|| format!("invalid PHONECUT_ANDROID_DAEMON_PORT value {value:?}"))?;
+    }
+    if let Some(value) = lookup("PHONECUT_ANDROID_DAEMON_QUIET_MS") {
+        config.android_daemon_quiet_ms = parse_ms("PHONECUT_ANDROID_DAEMON_QUIET_MS", &value)?;
     }
     Ok(())
 }

@@ -1,3 +1,4 @@
+<p align="center"><img src="assets/logo.svg" width="96" height="96" alt="phonecut logo" /></p>
 <h1 align="center">`phonecut`</h1>
 
 <p align="center">
@@ -6,7 +7,7 @@
 
 <p align="center">
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/License-Apache--2.0-2e8a1e?style=for-the-badge"></a>
-  <a href="Cargo.toml"><img alt="Version" src="https://img.shields.io/badge/Version-1.0.0-0ea5e9?style=for-the-badge"></a>
+  <a href="Cargo.toml"><img alt="Version" src="https://img.shields.io/badge/Version-1.1.0-0ea5e9?style=for-the-badge"></a>
 </p>
 
 <p align="center">
@@ -125,7 +126,19 @@ The MCP server exposes 13 tools:
 | **Deterministic Waits** | `phonecut wait-for` / `mobile_wait_for` poll pruned trees until a text substring or resource id appears/disappears, with bounded timeouts and structured timeout diagnostics (foreground + final tree). |
 | **Batches & Guardrails** | `phonecut batch` / `mobile_batch_actions` run up to 10 ordered actions with per-step settle, abort on first failure, and one final tree/diff. Destructive taps (config `confirm_keywords`, default `pay`/`purchase`/`delete`/`transfer`/`send`, and optional `confirm_resource_ids` globs) are blocked with target details; `--dry-run` previews without touching the device and `confirm` bypasses a block deliberately. |
 | **Telemetry** | `phonecut stats` reports raw vs pruned bytes, estimated tokens saved, per-tool invocation counts, and average settle latency from `$XDG_STATE_HOME/phonecut/stats.json` (`--json` supported). |
-| **Doctor** | `phonecut doctor [--json]` verifies adb/simctl/idb, parsed adb version, per-device authorization state, config source, package allow/deny/confirm-keyword ranges, and deny/allow glob validity. |
+| **Doctor** | `phonecut doctor [--json]` verifies adb/simctl/idb, parsed adb version, per-device authorization state, config source, package allow/deny/confirm-keyword ranges, deny/allow glob validity, and Android daemon reachability / `ui_automation` availability. |
+| **Android Fast Path (v1.1)** | Direct ADB smart-socket client (no per-command `adb` spawn) + on-device instrumentation agent (`com.phonecut.agent`, `am instrument`, self-targeted) with NDJSON daemon, in-memory UiAutomation dump, and event-driven idle wait; automatic fallback to legacy `adb`/`uiautomator` when unavailable. |
+
+## v1.1 Android fast path (progress)
+
+Android control now has an opt-in-fast/automatic path:
+
+- **Direct ADB transport**: smart-socket client (`host:devices/transport/shell/exec/forward`) instead of spawning `adb` per command.
+- **On-device agent**: `android-daemon/phonecut-agent.apk` (`com.phonecut.agent`, self-targeted instrumentation started via `am instrument`) serves NDJSON commands over forwarded TCP (`ping/dump/tap/swipe/key/input_text/wait_idle`).
+- **In-memory UI dump**: UiAutomation `getRootInActiveWindow()` serialized to XML (no `/sdcard` file I/O, no `waitForIdle()`).
+- **Safe fallback**: falls back to legacy `adb`/`uiautomator dump` when daemon/UiAutomation is unavailable.
+
+**Measured (real device, CPH2591 / Android 15, X timeline):** daemon `ping` 22.4ms, in-memory `dump` 80.8–98.6ms (~47KB XML), `wait_idle` 7.8ms, `phonecut doctor` reports `ui_automation: available (reachable)`. Warm CLI `tree --json` end-to-end ~0.29–0.54s (vs ~6s on fallback path).
 
 ## 30-Second Agent Setup
 
@@ -140,7 +153,7 @@ Run `phonecut doctor` to verify ADB/IDB connectivity, then `phonecut install` or
 curl -fsSL https://raw.githubusercontent.com/bigwalkdoe/phonecut/main/install.sh | sh
 ```
 Installs the latest release binary to `~/.local/bin`. Override with
-`PHONECUT_INSTALL_DIR`, or pin a version with `PHONECUT_VERSION=v1.0.0`.
+`PHONECUT_INSTALL_DIR`, or pin a version with `PHONECUT_VERSION=v1.1.0`.
 
 Or with Homebrew:
 ```bash

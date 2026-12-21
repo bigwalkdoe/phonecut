@@ -357,6 +357,8 @@ fn direct_env(fixture: &tempfile::TempDir) -> Vec<(String, String)> {
             fixture.path().join("data").display().to_string(),
         ),
         ("RUST_LOG".to_string(), "error".to_string()),
+        ("PHONECUT_ANDROID_FAST_PATH".to_string(), "0".to_string()),
+        ("PHONECUT_ANDROID_DAEMON".to_string(), "0".to_string()),
     ]
 }
 

@@ -87,9 +87,10 @@ pub struct ToolExecutor {
 
 impl ToolExecutor {
     pub fn new(config: Config) -> Self {
+        let android = Arc::new(crate::driver::android::AndroidDriver::from_config(&config));
         Self::with_drivers(
             config,
-            Arc::new(crate::driver::android::AndroidDriver::new()),
+            android,
             Arc::new(crate::driver::ios::IosDriver::new()),
         )
     }
@@ -111,12 +112,10 @@ impl ToolExecutor {
     /// Create an executor whose tree snapshots are persisted to `path`, so
     /// `diff_only` works across separate CLI processes.
     pub fn with_snapshot_path(config: Config, snapshot_path: PathBuf) -> Self {
+        let android = Arc::new(crate::driver::android::AndroidDriver::from_config(&config));
         Self::with_parts(
             config,
-            DriverManager::new(
-                Arc::new(crate::driver::android::AndroidDriver::new()),
-                Arc::new(crate::driver::ios::IosDriver::new()),
-            ),
+            DriverManager::new(android, Arc::new(crate::driver::ios::IosDriver::new())),
             RefCache::new(),
             TreeSnapshotStore::with_path(snapshot_path),
             StatsStore::new(),
@@ -240,6 +239,14 @@ impl ToolExecutor {
     /// Poll pruned-tree hashes every 100ms until two consecutive hashes match
     /// or `max_ms` elapses. Returns the elapsed polling time in milliseconds.
     async fn wait_until_idle(&self, device_id: &str, max_ms: u64) -> Result<u64> {
+        // Prefer event-driven on-device idle wait (TYPE_WINDOW_* + quiet window).
+        let started = Instant::now();
+        let quiet_ms = self.config.android_daemon_quiet_ms;
+        let driver = self.driver_for(device_id);
+        if let Ok(Some(_idle)) = driver.wait_idle(device_id, quiet_ms, max_ms).await {
+            return Ok(started.elapsed().as_millis() as u64);
+        }
+
         use std::collections::hash_map::DefaultHasher;
         use std::hash::{Hash, Hasher};
 
@@ -251,7 +258,6 @@ impl ToolExecutor {
 
         let (_foreground, baseline) = self.capture_tree(device_id, true).await?;
         let mut last_hash = hash(&baseline.markdown);
-        let started = Instant::now();
         loop {
             let elapsed = started.elapsed().as_millis() as u64;
             if elapsed >= max_ms {
@@ -278,7 +284,35 @@ impl ToolExecutor {
         settle_ms: Option<u64>,
     ) -> Result<ToolResult> {
         let ms = self.resolve_settle_ms(device_id, settle_ms).await;
-        if ms > 0 {
+        let mut idle_ms: u64 = 0;
+        if settle_ms.is_some() {
+            // Explicit per-call settle always wins (compat).
+            if ms > 0 {
+                self.stats.record_settle(ms);
+                tokio::time::sleep(Duration::from_millis(ms)).await;
+            }
+        } else if self.config.idle_detection {
+            // Prefer daemon event-driven idle wait (fast path).
+            let driver = self.driver_for(device_id);
+            match driver
+                .wait_idle(
+                    device_id,
+                    self.config.android_daemon_quiet_ms,
+                    self.config.max_settle_ms,
+                )
+                .await
+            {
+                Ok(Some(_)) => {
+                    idle_ms = 0; // daemon already waited
+                }
+                _ => {
+                    if ms > 0 {
+                        self.stats.record_settle(ms);
+                        tokio::time::sleep(Duration::from_millis(ms)).await;
+                    }
+                }
+            }
+        } else if ms > 0 {
             self.stats.record_settle(ms);
             tokio::time::sleep(Duration::from_millis(ms)).await;
         }
@@ -287,13 +321,12 @@ impl ToolExecutor {
         }
         match self.capture_tree(device_id, false).await {
             Ok((_foreground, pruned)) => {
-                let idle_ms = if self.config.idle_detection {
-                    self.wait_until_idle(device_id, self.config.max_settle_ms)
+                if idle_ms == 0 && self.config.idle_detection && settle_ms.is_some() {
+                    idle_ms = self
+                        .wait_until_idle(device_id, self.config.max_settle_ms)
                         .await
-                        .unwrap_or(0)
-                } else {
-                    0
-                };
+                        .unwrap_or(0);
+                }
                 let mut combined = text;
                 if !combined.ends_with('\n') {
                     combined.push('\n');

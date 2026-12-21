@@ -200,10 +200,12 @@
   <header>
     <div class="wrap nav">
       <div class="brand">
+        <img src="assets/logo.svg" alt="" width="28" height="28" style="border-radius:7px;vertical-align:middle" />
         <span>phonecut</span>
-        <span class="pill">v1.0.0 GA</span>
+        <span class="pill">v1.1.0</span>
       </div>
       <nav class="nav-links">
+        <a href="#progress">Progress</a>
         <a href="#benchmark">Efficiency</a>
         <a href="#features">Capabilities</a>
         <a href="#setup">Agent Setup</a>
@@ -255,6 +257,23 @@
         <div class="metric-lbl">Locked MCP schemas, CLI envelopes &amp; ref ordering</div>
       </div>
     </div>
+
+    <section id="progress">
+      <p class="kicker">Status</p>
+      <h2>v1.1 progress: fast Android path (live)</h2>
+      <p class="sub">Direct ADB smart-socket client + on-device instrumentation agent (<code>com.phonecut.agent</code>, <code>am instrument</code>) with automatic fallback to legacy <code>adb</code>/<code>uiautomator</code>.</p>
+      <div class="cards">
+        <div class="card">
+          <h3>What shipped</h3>
+          <p>No per-command adb spawn on hot path, NDJSON daemon protocol over forwarded TCP, in-memory UiAutomation tree dump, event-driven quiet-window idle wait, and <code>phonecut doctor</code> reporting <code>ui_automation: available|unavailable (reachable)</code>.</p>
+        </div>
+        <div class="card">
+          <h3>Measured (real device)</h3>
+          <p>CPH2591 (OPPO, Android 15), X timeline: daemon <code>dump</code> <strong>80.8–98.6ms</strong> (47KB XML), <code>ping</code> 22.4ms, <code>wait_idle</code> 7.8ms. Warm <code>tree --json</code> end-to-end ~0.29–0.54s (was ~6s on fallback). <code>has_ui_automation:true</code>.</p>
+        </div>
+      </div>
+      <p class="sub" style="margin-top:14px;font-size:0.92rem"><strong style="color:var(--warn)">Note:</strong> Self-targeted agent avoids signature mismatch on stock ROMs; dump is the verified fast path. Tap/swipe/key use reliable shell input; falls back safely when UiAutomation is unavailable.</p>
+    </section>
 
     <section id="benchmark">
       <h2>4-Stage Pruning + Label Hoisting</h2>
