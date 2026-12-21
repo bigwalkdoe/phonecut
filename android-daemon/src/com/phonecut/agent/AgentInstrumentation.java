@@ -15,6 +15,13 @@ import java.io.OutputStreamWriter;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.text.SimpleDateFormat;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.atomic.AtomicLong;
 
 public final class AgentInstrumentation extends Instrumentation {
@@ -24,7 +31,24 @@ public final class AgentInstrumentation extends Instrumentation {
     private volatile boolean forceShell = false;
     private volatile String lastActionMode = null;
     private volatile long lastActionDurationMs = -1;
+    private static final int HISTORY_LIMIT = 10;
+    private static final ArrayDeque<HistoryEntry> HISTORY = new ArrayDeque<>();
+    private static final Object HISTORY_LOCK = new Object();
     private volatile ServerSocket serverSocket;
+
+    private static final class HistoryEntry {
+        final String timestamp;
+        final String method;
+        final long durationMs;
+        final boolean ok;
+
+        HistoryEntry(String timestamp, String method, long durationMs, boolean ok) {
+            this.timestamp = timestamp;
+            this.method = method;
+            this.durationMs = durationMs;
+            this.ok = ok;
+        }
+    }
 
     @Override
     public void onCreate(Bundle arguments) {
@@ -116,7 +140,29 @@ public final class AgentInstrumentation extends Instrumentation {
 
     private String dispatch(String line) throws Exception {
         String cmd = getString(line, "cmd");
-        if ("ping".equals(cmd)) return "{\"ok\":true,\"message\":\"pong\",\"has_ui_automation\":" + (uiAutomation != null) + "}";
+        long start = System.currentTimeMillis();
+        String resp;
+        try {
+            resp = dispatchInternal(line);
+        } catch (Throwable t) {
+            resp = "{\"ok\":false,\"error\":" + json(String.valueOf(t)) + "}";
+        }
+        if (isTrackedCommand(cmd)) {
+            recordHistory(cmd == null ? "unknown" : cmd, start, resp.startsWith("{\"ok\":true"));
+        }
+        return resp;
+    }
+
+    private static boolean isTrackedCommand(String cmd) {
+        if (cmd == null) return false;
+        return cmd.equals("dump") || cmd.equals("tap") || cmd.equals("long_press")
+                || cmd.equals("swipe") || cmd.equals("input_text") || cmd.equals("key")
+                || cmd.equals("wait_idle");
+    }
+
+    private String dispatchInternal(String line) throws Exception {
+        String cmd = getString(line, "cmd");
+        if ("ping".equals(cmd)) return pingJson();
         if ("dump".equals(cmd)) return dump();
         if ("tap".equals(cmd)) return tap(line, false);
         if ("long_press".equals(cmd)) return tap(line, true);
@@ -126,7 +172,51 @@ public final class AgentInstrumentation extends Instrumentation {
         if ("wait_idle".equals(cmd)) return waitIdle(line);
         if ("force_shell".equals(cmd)) { forceShell = getBool(line, "force_shell"); return "{\"ok\":true}"; }
         if ("status".equals(cmd)) return statusJson();
+        if ("stats".equals(cmd)) return statsJson();
         return "{\"ok\":false,\"error\":\"unknown cmd\"}";
+    }
+
+    private String pingJson() {
+        return "{\"ok\":true,\"message\":\"pong\",\"has_ui_automation\":" + (uiAutomation != null)
+                + ",\"last_action_mode\":\"" + (lastActionMode == null ? "none" : lastActionMode) + "\""
+                + ",\"last_action_duration_ms\":" + lastActionDurationMs
+                + ",\"history\":" + historyJson() + "}";
+    }
+
+    private String statsJson() {
+        return "{\"ok\":true,\"has_ui_automation\":" + (uiAutomation != null)
+                + ",\"last_action_mode\":\"" + (lastActionMode == null ? "none" : lastActionMode) + "\""
+                + ",\"last_action_duration_ms\":" + lastActionDurationMs
+                + ",\"history\":" + historyJson() + "}";
+    }
+
+    private static void recordHistory(String method, long start, boolean ok) {
+        long duration = System.currentTimeMillis() - start;
+        String timestamp = new SimpleDateFormat("HH:mm:ss", Locale.US).format(new Date(start));
+        HistoryEntry entry = new HistoryEntry(timestamp, method, duration, ok);
+        synchronized (HISTORY_LOCK) {
+            HISTORY.addLast(entry);
+            while (HISTORY.size() > HISTORY_LIMIT) HISTORY.removeFirst();
+        }
+    }
+
+    private String historyJson() {
+        List<HistoryEntry> entries = new ArrayList<>();
+        synchronized (HISTORY_LOCK) {
+            for (Iterator<HistoryEntry> it = HISTORY.descendingIterator(); it.hasNext(); ) {
+                entries.add(it.next());
+            }
+        }
+        StringBuilder sb = new StringBuilder("[");
+        for (int i = 0; i < entries.size(); i++) {
+            if (i > 0) sb.append(',');
+            HistoryEntry e = entries.get(i);
+            sb.append("{\"ts\":\"").append(e.timestamp)
+              .append("\",\"method\":\"").append(json(e.method))
+              .append("\",\"duration_ms\":").append(e.durationMs)
+              .append(",\"ok\":").append(e.ok).append("}");
+        }
+        return sb.append(']').toString();
     }
 
     private String dump() throws Exception {
