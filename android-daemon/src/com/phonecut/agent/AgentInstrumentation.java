@@ -212,7 +212,7 @@ public final class AgentInstrumentation extends Instrumentation {
             if (i > 0) sb.append(',');
             HistoryEntry e = entries.get(i);
             sb.append("{\"ts\":\"").append(e.timestamp)
-              .append("\",\"method\":\"").append(json(e.method))
+              .append("\",\"method\":\"").append(e.method)
               .append("\",\"duration_ms\":").append(e.durationMs)
               .append(",\"ok\":").append(e.ok).append("}");
         }
