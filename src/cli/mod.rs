@@ -26,6 +26,25 @@ struct Cli {
 enum Commands {
     Serve,
     Install,
+    /// Install an APK on a device.
+    InstallApk {
+        /// Path to the APK on the host.
+        path: PathBuf,
+        /// Target device id (resolved via onboarding if omitted).
+        #[arg(long)]
+        device: Option<String>,
+        /// Reinstall over an existing installation.
+        #[arg(long)]
+        replace: bool,
+    },
+    /// Uninstall a package from a device.
+    UninstallApk {
+        /// Package name to uninstall.
+        package: String,
+        /// Target device id (resolved via onboarding if omitted).
+        #[arg(long)]
+        device: Option<String>,
+    },
     Doctor,
     Devices,
     Completions {
@@ -311,6 +330,14 @@ pub async fn run() -> Result<()> {
     match command {
         Commands::Serve => commands::cmd_serve().await,
         Commands::Install => commands::cmd_install(),
+        Commands::InstallApk {
+            path,
+            device,
+            replace,
+        } => commands::cmd_install_apk(device.as_deref(), &path, replace, json).await,
+        Commands::UninstallApk { package, device } => {
+            commands::cmd_uninstall_apk(device.as_deref(), &package, json).await
+        }
         Commands::Doctor => commands::cmd_doctor(json).await,
         Commands::Devices => commands::cmd_devices(json).await,
         Commands::Completions { shell } => commands::cmd_completions(shell).await,
@@ -758,6 +785,64 @@ mod tests {
                 key: KeyName::Back,
                 tree: false,
                 settle_ms: Some(250)
+            }
+        );
+    }
+
+    #[test]
+    fn cli_parses_install_apk() {
+        assert_eq!(
+            Cli::try_parse_from(["phonecut", "install-apk", "app.apk", "--replace"])
+                .unwrap()
+                .command,
+            Commands::InstallApk {
+                path: PathBuf::from("app.apk"),
+                device: None,
+                replace: true,
+            }
+        );
+        assert_eq!(
+            Cli::try_parse_from([
+                "phonecut",
+                "install-apk",
+                "app.apk",
+                "--device",
+                "emulator-5554"
+            ])
+            .unwrap()
+            .command,
+            Commands::InstallApk {
+                path: PathBuf::from("app.apk"),
+                device: Some("emulator-5554".to_string()),
+                replace: false,
+            }
+        );
+    }
+
+    #[test]
+    fn cli_parses_uninstall_apk() {
+        assert_eq!(
+            Cli::try_parse_from(["phonecut", "uninstall-apk", "com.example.app"])
+                .unwrap()
+                .command,
+            Commands::UninstallApk {
+                package: "com.example.app".to_string(),
+                device: None,
+            }
+        );
+        assert_eq!(
+            Cli::try_parse_from([
+                "phonecut",
+                "uninstall-apk",
+                "com.example.app",
+                "--device",
+                "emulator-5554"
+            ])
+            .unwrap()
+            .command,
+            Commands::UninstallApk {
+                package: "com.example.app".to_string(),
+                device: Some("emulator-5554".to_string()),
             }
         );
     }

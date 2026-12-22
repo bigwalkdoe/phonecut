@@ -785,6 +785,27 @@ pub async fn cmd_app(device: Option<&str>, action: AppActionCmd, json: bool) -> 
     emit_result(&result, json)
 }
 
+pub async fn cmd_install_apk(
+    device: Option<&str>,
+    path: &std::path::Path,
+    replace: bool,
+    json: bool,
+) -> Result<()> {
+    let tools = ToolExecutor::new(Config::from_env()?);
+    let device = resolved_device(&tools, device, json).await?;
+    let args = json!({"device_id": device, "local_path": path, "replace": replace});
+    let result = call_tool(&tools, "mobile_install_apk", args).await?;
+    emit_result(&result, json)
+}
+
+pub async fn cmd_uninstall_apk(device: Option<&str>, package: &str, json: bool) -> Result<()> {
+    let tools = ToolExecutor::new(Config::from_env()?);
+    let device = resolved_device(&tools, device, json).await?;
+    let args = json!({"device_id": device, "package": package});
+    let result = call_tool(&tools, "mobile_uninstall_apk", args).await?;
+    emit_result(&result, json)
+}
+
 pub async fn cmd_screenshot(
     device: Option<&str>,
     output: Option<PathBuf>,
