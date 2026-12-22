@@ -244,13 +244,17 @@ async fn serve_stdio_end_to_end_with_fake_adb_and_simctl() {
         "mobile_get_logs",
         "mobile_get_ui_tree",
         "mobile_input_text",
+        "mobile_install_apk",
         "mobile_list_devices",
         "mobile_onboarding",
+        "mobile_pull_file",
+        "mobile_push_file",
         "mobile_screenshot",
         "mobile_scroll_to",
         "mobile_stay_awake",
         "mobile_swipe_or_key",
         "mobile_tap",
+        "mobile_uninstall_apk",
         "mobile_wait_for",
     ];
     expected.sort();

@@ -688,6 +688,38 @@ impl DeviceDriver for AndroidDriver {
             .await?;
         Ok(filter_logs(&raw, level, filter))
     }
+
+    async fn install_apk(&self, device_id: &str, local_path: &str, replace: bool) -> Result<()> {
+        // Use host-side `adb install` (not `shell pm install`) so the host
+        // path is read by adb and pushed to the device. Process-based runner
+        // so non-zero exit codes surface as errors.
+        if replace {
+            self.run_string(&["-s", device_id, "install", "-r", "-t", local_path])
+                .await?;
+        } else {
+            self.run_string(&["-s", device_id, "install", local_path])
+                .await?;
+        }
+        Ok(())
+    }
+
+    async fn uninstall_apk(&self, device_id: &str, package: &str) -> Result<()> {
+        self.run_string(&["-s", device_id, "uninstall", package])
+            .await?;
+        Ok(())
+    }
+
+    async fn push_file(&self, device_id: &str, local_path: &str, device_path: &str) -> Result<()> {
+        self.run_string(&["-s", device_id, "push", local_path, device_path])
+            .await?;
+        Ok(())
+    }
+
+    async fn pull_file(&self, device_id: &str, device_path: &str, local_path: &str) -> Result<()> {
+        self.run_string(&["-s", device_id, "pull", device_path, local_path])
+            .await?;
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -774,6 +806,26 @@ case "$*" in
     ;;
   *"am start -W"*)
     printf 'Starting: Intent\nStatus: ok\n'
+    ;;
+  *"install /tmp/dup.apk"*)
+    printf 'Failure [INSTALL_FAILED]\n' >&2
+    exit 1
+    ;;
+  *"uninstall com.example.missing"*)
+    printf 'Failure [DELETE_FAILED_INTERNAL_ERROR]\n' >&2
+    exit 1
+    ;;
+  *"install "*)
+    printf 'Success\n'
+    ;;
+  *"uninstall "*)
+    printf 'Success\n'
+    ;;
+  *"push "*)
+    printf '1 file pushed\n'
+    ;;
+  *"pull "*)
+    printf '1 file pulled\n'
     ;;
   *"exec-out screencap -p"*)
     cat __SCREENSHOT__
@@ -1168,6 +1220,94 @@ esac
         let log = fake.logged();
         assert!(log.contains("shell svc power stayon true"));
         assert!(log.contains("shell svc power stayon false"));
+    }
+
+    #[tokio::test]
+    async fn install_apk_uses_pm_install_with_replace_flag() {
+        let fake = FakeAdb::new(XML, LOGCAT, SCREENSHOT);
+        let driver = AndroidDriver::with_adb(fake.script.clone());
+        driver
+            .install_apk("emulator-5554", "/tmp/app.apk", true)
+            .await
+            .unwrap();
+        let log = fake.logged();
+        assert!(log.contains("install -r -t /tmp/app.apk"));
+        assert!(!log.contains("shell pm"));
+    }
+
+    #[tokio::test]
+    async fn install_apk_uses_pm_install_without_replace_flag() {
+        let fake = FakeAdb::new(XML, LOGCAT, SCREENSHOT);
+        let driver = AndroidDriver::with_adb(fake.script.clone());
+        driver
+            .install_apk("emulator-5554", "/tmp/app.apk", false)
+            .await
+            .unwrap();
+        let log = fake.logged();
+        assert!(log.contains("install /tmp/app.apk"));
+        assert!(!log.contains("-r"));
+    }
+
+    #[tokio::test]
+    async fn uninstall_apk_uses_pm_uninstall() {
+        let fake = FakeAdb::new(XML, LOGCAT, SCREENSHOT);
+        let driver = AndroidDriver::with_adb(fake.script.clone());
+        driver
+            .uninstall_apk("emulator-5554", "com.example.app")
+            .await
+            .unwrap();
+        let log = fake.logged();
+        assert!(log.contains("uninstall com.example.app"));
+    }
+
+    #[tokio::test]
+    async fn install_apk_without_replace_fails_cleanly_on_already_installed() {
+        let fake = FakeAdb::new(XML, LOGCAT, SCREENSHOT);
+        let driver = AndroidDriver::with_adb(fake.script.clone());
+        let result = driver
+            .install_apk("emulator-5554", "/tmp/dup.apk", false)
+            .await;
+        assert!(
+            result.is_err(),
+            "expected install of duplicate without -r to fail"
+        );
+    }
+
+    #[tokio::test]
+    async fn uninstall_apk_fails_on_missing_package() {
+        let fake = FakeAdb::new(XML, LOGCAT, SCREENSHOT);
+        let driver = AndroidDriver::with_adb(fake.script.clone());
+        let result = driver
+            .uninstall_apk("emulator-5554", "com.example.missing")
+            .await;
+        assert!(
+            result.is_err(),
+            "expected uninstall of missing package to fail"
+        );
+    }
+
+    #[tokio::test]
+    async fn push_file_uses_adb_push() {
+        let fake = FakeAdb::new(XML, LOGCAT, SCREENSHOT);
+        let driver = AndroidDriver::with_adb(fake.script.clone());
+        driver
+            .push_file("emulator-5554", "/tmp/local.cfg", "/data/local/tmp/cfg")
+            .await
+            .unwrap();
+        let log = fake.logged();
+        assert!(log.contains("push /tmp/local.cfg /data/local/tmp/cfg"));
+    }
+
+    #[tokio::test]
+    async fn pull_file_uses_adb_pull() {
+        let fake = FakeAdb::new(XML, LOGCAT, SCREENSHOT);
+        let driver = AndroidDriver::with_adb(fake.script.clone());
+        driver
+            .pull_file("emulator-5554", "/data/local/tmp/log.txt", "/tmp/log.txt")
+            .await
+            .unwrap();
+        let log = fake.logged();
+        assert!(log.contains("pull /data/local/tmp/log.txt /tmp/log.txt"));
     }
 
     #[tokio::test]
