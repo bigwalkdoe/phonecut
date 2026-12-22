@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 675" width="1200" height="675" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace">
+  <defs>
+    <marker id="arrowCyan" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#38bdf8"/>
+    </marker>
+    <marker id="arrowGreen" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#34d399"/>
+    </marker>
+    <marker id="arrowGray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#93a1b5"/>
+    </marker>
+  </defs>
+
+  <rect width="1200" height="675" fill="#0b0e14"/>
+
+  <text x="600" y="62" text-anchor="middle" font-size="28" font-weight="700" fill="#e6edf3">phonecut fast-path control loop</text>
+
+  <!-- Host -->
+  <rect x="70" y="170" width="280" height="340" rx="14" fill="#121722" stroke="#263147" stroke-width="2"/>
+  <text x="210" y="212" text-anchor="middle" font-size="20" font-weight="700" fill="#e6edf3">Host</text>
+  <rect x="100" y="245" width="220" height="70" rx="8" fill="#182030" stroke="#263147"/>
+  <text x="210" y="285" text-anchor="middle" font-size="18" fill="#e6edf3">CLI</text>
+  <rect x="100" y="345" width="220" height="90" rx="8" fill="#182030" stroke="#263147"/>
+  <text x="210" y="382" text-anchor="middle" font-size="17" fill="#e6edf3">MCP server</text>
+  <text x="210" y="407" text-anchor="middle" font-size="15" fill="#93a1b5">(stdio, JSON-RPC)</text>
+  <text x="210" y="472" text-anchor="middle" font-size="13" fill="#93a1b5">socket-first · no adb</text>
+  <text x="210" y="492" text-anchor="middle" font-size="13" fill="#93a1b5">spawn on the hot path</text>
+
+  <!-- Phone -->
+  <rect x="700" y="120" width="400" height="440" rx="24" fill="#121722" stroke="#263147" stroke-width="2"/>
+  <text x="900" y="158" text-anchor="middle" font-size="18" fill="#93a1b5">Android device (CPH2591)</text>
+
+  <rect x="730" y="185" width="340" height="64" rx="8" fill="#182030" stroke="#263147"/>
+  <text x="900" y="214" text-anchor="middle" font-size="16" fill="#e6edf3">phonecut agent</text>
+  <text x="900" y="236" text-anchor="middle" font-size="13" fill="#93a1b5">com.phonecut.agent</text>
+
+  <line x1="900" y1="249" x2="900" y2="279" stroke="#93a1b5" stroke-width="2" marker-end="url(#arrowGray)"/>
+
+  <rect x="730" y="280" width="340" height="70" rx="8" fill="#182030" stroke="#263147"/>
+  <text x="900" y="309" text-anchor="middle" font-size="16" fill="#e6edf3">UiAutomation dump</text>
+  <text x="900" y="332" text-anchor="middle" font-size="13" fill="#93a1b5">in-memory, no file I/O</text>
+
+  <line x1="900" y1="350" x2="900" y2="380" stroke="#93a1b5" stroke-width="2" marker-end="url(#arrowGray)"/>
+
+  <rect x="730" y="380" width="340" height="70" rx="8" fill="#182030" stroke="#263147"/>
+  <text x="900" y="409" text-anchor="middle" font-size="16" fill="#e6edf3">Pruned UI tree [ref_id]</text>
+  <text x="900" y="432" text-anchor="middle" font-size="13" fill="#93a1b5">labels hoisted onto controls</text>
+
+  <!-- Main forward arrow -->
+  <line x1="350" y1="300" x2="692" y2="300" stroke="#38bdf8" stroke-width="4" marker-end="url(#arrowCyan)"/>
+  <text x="521" y="283" text-anchor="middle" font-size="16" font-weight="700" fill="#38bdf8">ADB smart socket</text>
+  <text x="521" y="262" text-anchor="middle" font-size="12" fill="#93a1b5">host:devices/transport/shell/forward</text>
+
+  <!-- Return arrow -->
+  <path d="M 700 455 L 358 455" fill="none" stroke="#34d399" stroke-width="3" marker-end="url(#arrowGreen)"/>
+  <text x="529" y="442" text-anchor="middle" font-size="16" font-weight="700" fill="#34d399">80–98 ms round-trip</text>
+
+  <!-- Fallback -->
+  <path d="M 730 540 C 600 640, 460 640, 350 520" fill="none" stroke="#93a1b5" stroke-width="2" stroke-dasharray="7 6" marker-end="url(#arrowGray)"/>
+  <text x="540" y="650" text-anchor="middle" font-size="14" fill="#93a1b5">fallback: legacy adb / uiautomator dump</text>
+</svg>
