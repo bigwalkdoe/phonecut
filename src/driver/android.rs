@@ -821,6 +821,12 @@ case "$*" in
   *"uninstall "*)
     printf 'Success\n'
     ;;
+  *"push "*)
+    printf '1 file pushed\n'
+    ;;
+  *"pull "*)
+    printf '1 file pulled\n'
+    ;;
   *"exec-out screencap -p"*)
     cat __SCREENSHOT__
     ;;
@@ -1278,6 +1284,30 @@ esac
             result.is_err(),
             "expected uninstall of missing package to fail"
         );
+    }
+
+    #[tokio::test]
+    async fn push_file_uses_adb_push() {
+        let fake = FakeAdb::new(XML, LOGCAT, SCREENSHOT);
+        let driver = AndroidDriver::with_adb(fake.script.clone());
+        driver
+            .push_file("emulator-5554", "/tmp/local.cfg", "/data/local/tmp/cfg")
+            .await
+            .unwrap();
+        let log = fake.logged();
+        assert!(log.contains("push /tmp/local.cfg /data/local/tmp/cfg"));
+    }
+
+    #[tokio::test]
+    async fn pull_file_uses_adb_pull() {
+        let fake = FakeAdb::new(XML, LOGCAT, SCREENSHOT);
+        let driver = AndroidDriver::with_adb(fake.script.clone());
+        driver
+            .pull_file("emulator-5554", "/data/local/tmp/log.txt", "/tmp/log.txt")
+            .await
+            .unwrap();
+        let log = fake.logged();
+        assert!(log.contains("pull /data/local/tmp/log.txt /tmp/log.txt"));
     }
 
     #[tokio::test]

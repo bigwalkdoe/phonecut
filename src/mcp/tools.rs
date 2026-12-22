@@ -187,6 +187,8 @@ impl ToolExecutor {
             "mobile_stay_awake" => Some(self.handle_stay_awake(args).await),
             "mobile_install_apk" => Some(self.handle_install_apk(args).await),
             "mobile_uninstall_apk" => Some(self.handle_uninstall_apk(args).await),
+            "mobile_push_file" => Some(self.handle_push_file(args).await),
+            "mobile_pull_file" => Some(self.handle_pull_file(args).await),
             "mobile_capture_frames" => Some(self.handle_capture_frames(args).await),
             "mobile_onboarding" => Some(self.handle_onboarding(args).await),
             _ => None,
@@ -509,6 +511,24 @@ impl ToolExecutor {
         let device_id = self.resolve_device(args.device_id.as_deref()).await?;
         self.driver_for(&device_id)
             .uninstall_apk(&device_id, &args.package)
+            .await?;
+        Ok(ToolResult::text("ok"))
+    }
+
+    async fn handle_push_file(&self, args: Value) -> Result<ToolResult> {
+        let args: PushFileArgs = parse_args(args)?;
+        let device_id = self.resolve_device(args.device_id.as_deref()).await?;
+        self.driver_for(&device_id)
+            .push_file(&device_id, &args.local_path, &args.device_path)
+            .await?;
+        Ok(ToolResult::text("ok"))
+    }
+
+    async fn handle_pull_file(&self, args: Value) -> Result<ToolResult> {
+        let args: PullFileArgs = parse_args(args)?;
+        let device_id = self.resolve_device(args.device_id.as_deref()).await?;
+        self.driver_for(&device_id)
+            .pull_file(&device_id, &args.device_path, &args.local_path)
             .await?;
         Ok(ToolResult::text("ok"))
     }
@@ -1333,6 +1353,16 @@ fn tool_definitions() -> Vec<ToolDefinition> {
             input_schema: schema_for::<UninstallApkArgs>(),
         },
         ToolDefinition {
+            name: "mobile_push_file",
+            description: "Push a local host file to a path on the device.",
+            input_schema: schema_for::<PushFileArgs>(),
+        },
+        ToolDefinition {
+            name: "mobile_pull_file",
+            description: "Pull a file from the device to a local host path.",
+            input_schema: schema_for::<PullFileArgs>(),
+        },
+        ToolDefinition {
             name: "mobile_capture_frames",
             description:
                 "Capture a short burst of screenshots as a frame sequence (poor man's video for display-only content).",
@@ -1472,6 +1502,22 @@ pub struct UninstallApkArgs {
     #[serde(default)]
     pub device_id: Option<String>,
     pub package: String,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct PushFileArgs {
+    #[serde(default)]
+    pub device_id: Option<String>,
+    pub local_path: String,
+    pub device_path: String,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct PullFileArgs {
+    #[serde(default)]
+    pub device_id: Option<String>,
+    pub device_path: String,
+    pub local_path: String,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -2093,6 +2139,26 @@ pub(crate) mod test_support {
             self.record(format!("uninstall_apk:{device_id}:{package}"));
             Ok(())
         }
+
+        async fn push_file(
+            &self,
+            device_id: &str,
+            local_path: &str,
+            device_path: &str,
+        ) -> anyhow::Result<()> {
+            self.record(format!("push_file:{device_id}:{local_path}:{device_path}"));
+            Ok(())
+        }
+
+        async fn pull_file(
+            &self,
+            device_id: &str,
+            device_path: &str,
+            local_path: &str,
+        ) -> anyhow::Result<()> {
+            self.record(format!("pull_file:{device_id}:{device_path}:{local_path}"));
+            Ok(())
+        }
     }
 }
 
@@ -2439,6 +2505,48 @@ mod tests {
         );
     }
 
+    #[tokio::test]
+    async fn push_file_tool_calls_driver() {
+        let (tools, android, _) =
+            tools_with_devices(vec![device(Platform::Android, "emulator-5554")], vec![]);
+        let result = tools
+            .call(
+                "mobile_push_file",
+                json!({"local_path": "/tmp/local.cfg", "device_path": "/data/local/tmp/cfg"}),
+            )
+            .await
+            .expect("result");
+        assert!(!result.is_error, "unexpected error: {result:?}");
+        assert_eq!(
+            android.calls(),
+            vec![
+                "list_devices".to_string(),
+                "push_file:emulator-5554:/tmp/local.cfg:/data/local/tmp/cfg".to_string()
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn pull_file_tool_calls_driver() {
+        let (tools, android, _) =
+            tools_with_devices(vec![device(Platform::Android, "emulator-5554")], vec![]);
+        let result = tools
+            .call(
+                "mobile_pull_file",
+                json!({"device_path": "/data/local/tmp/log.txt", "local_path": "/tmp/log.txt"}),
+            )
+            .await
+            .expect("result");
+        assert!(!result.is_error, "unexpected error: {result:?}");
+        assert_eq!(
+            android.calls(),
+            vec![
+                "list_devices".to_string(),
+                "pull_file:emulator-5554:/data/local/tmp/log.txt:/tmp/log.txt".to_string()
+            ]
+        );
+    }
+
     #[test]
     fn tools_list_contains_read_tools_with_object_schemas() {
         let value = ToolExecutor::list_tools();
@@ -2461,6 +2569,8 @@ mod tests {
                 "mobile_stay_awake",
                 "mobile_install_apk",
                 "mobile_uninstall_apk",
+                "mobile_push_file",
+                "mobile_pull_file",
                 "mobile_capture_frames",
                 "mobile_onboarding",
             ]
