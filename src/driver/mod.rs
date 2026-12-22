@@ -182,11 +182,7 @@ pub trait DeviceDriver {
         local_path: &str,
         replace: bool,
     ) -> anyhow::Result<()>;
-    async fn uninstall_apk(
-        &self,
-        device_id: &str,
-        package: &str,
-    ) -> anyhow::Result<()>;
+    async fn uninstall_apk(&self, device_id: &str, package: &str) -> anyhow::Result<()>;
 }
 
 #[async_trait::async_trait]
@@ -238,11 +234,7 @@ pub trait DynDeviceDriver: Send + Sync {
         Ok(())
     }
 
-    async fn uninstall_apk(
-        &self,
-        _device_id: &str,
-        _package: &str,
-    ) -> anyhow::Result<()> {
+    async fn uninstall_apk(&self, _device_id: &str, _package: &str) -> anyhow::Result<()> {
         Ok(())
     }
 }
@@ -822,11 +814,7 @@ mod tests {
             unimplemented!()
         }
 
-        async fn uninstall_apk(
-            &self,
-            _device_id: &str,
-            _package: &str,
-        ) -> anyhow::Result<()> {
+        async fn uninstall_apk(&self, _device_id: &str, _package: &str) -> anyhow::Result<()> {
             unimplemented!()
         }
     }
@@ -914,11 +902,7 @@ mod tests {
             ) -> anyhow::Result<()> {
                 Ok(())
             }
-            async fn uninstall_apk(
-                &self,
-                _device_id: &str,
-                _package: &str,
-            ) -> anyhow::Result<()> {
+            async fn uninstall_apk(&self, _device_id: &str, _package: &str) -> anyhow::Result<()> {
                 Ok(())
             }
         }

@@ -305,12 +305,19 @@ async fn execute(cmd: &ShellCmd, device: Option<&str>) -> Result<()> {
     match cmd {
         ShellCmd::Devices => commands::cmd_devices(false).await,
         ShellCmd::Tree { all } => commands::cmd_tree(device, *all, false, false, false).await,
-        ShellCmd::Tap { ref_id } => commands::cmd_tap(device, *ref_id, false, None, false).await,
+        ShellCmd::Tap { ref_id } => {
+            commands::cmd_tap(device, *ref_id, None, None, false, false, None, false).await
+        }
         ShellCmd::Type {
             ref_id,
             text,
             submit,
-        } => commands::cmd_type(device, *ref_id, text, *submit, false, None, false).await,
+        } => {
+            commands::cmd_type(
+                device, *ref_id, text, None, None, *submit, false, None, false,
+            )
+            .await
+        }
         ShellCmd::Swipe(direction) => {
             commands::cmd_swipe(device, *direction, false, None, false).await
         }
