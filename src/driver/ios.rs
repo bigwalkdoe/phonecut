@@ -396,6 +396,24 @@ impl DeviceDriver for IosDriver {
     async fn uninstall_apk(&self, _device_id: &str, _package: &str) -> Result<()> {
         unimplemented!()
     }
+
+    async fn push_file(
+        &self,
+        _device_id: &str,
+        _local_path: &str,
+        _device_path: &str,
+    ) -> Result<()> {
+        unimplemented!()
+    }
+
+    async fn pull_file(
+        &self,
+        _device_id: &str,
+        _device_path: &str,
+        _local_path: &str,
+    ) -> Result<()> {
+        unimplemented!()
+    }
 }
 
 #[cfg(test)]
