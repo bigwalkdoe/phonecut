@@ -688,6 +688,23 @@ impl DeviceDriver for AndroidDriver {
             .await?;
         Ok(filter_logs(&raw, level, filter))
     }
+
+    async fn install_apk(
+        &self,
+        _device_id: &str,
+        _local_path: &str,
+        _replace: bool,
+    ) -> Result<()> {
+        unimplemented!()
+    }
+
+    async fn uninstall_apk(
+        &self,
+        _device_id: &str,
+        _package: &str,
+    ) -> Result<()> {
+        unimplemented!()
+    }
 }
 
 #[cfg(test)]
