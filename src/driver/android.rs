@@ -708,6 +708,28 @@ impl DeviceDriver for AndroidDriver {
             .await?;
         Ok(())
     }
+
+    async fn push_file(
+        &self,
+        device_id: &str,
+        local_path: &str,
+        device_path: &str,
+    ) -> Result<()> {
+        self.run_string(&["-s", device_id, "push", local_path, device_path])
+            .await?;
+        Ok(())
+    }
+
+    async fn pull_file(
+        &self,
+        device_id: &str,
+        device_path: &str,
+        local_path: &str,
+    ) -> Result<()> {
+        self.run_string(&["-s", device_id, "pull", device_path, local_path])
+            .await?;
+        Ok(())
+    }
 }
 
 #[cfg(test)]
