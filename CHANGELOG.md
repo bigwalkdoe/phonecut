@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- `mobile_install_apk`/`mobile_uninstall_apk` MCP tools and `phonecut install-apk`/`phonecut uninstall-apk` CLI commands for APK install/uninstall. Uses host-side `adb install`/`adb uninstall` via process runner so host paths work and non-zero exit codes surface; `uninstall_apk` enforces `allow_packages`/`deny_packages`.
+- `mobile_push_file`/`mobile_pull_file` MCP tools for host↔device file transfer via host-side `adb push`/`adb pull`.
+- CLI parity: `tap` adds `--x/--y/--long-press`; `type` adds `--x/--y`, matching MCP behavior.
+- Scroll-to demo verified end-to-end on real device (CPH2591): `mobile_scroll_to` → `mobile_tap` by returned ref.
+
 ## [1.1.0] - 2026-12-21
 
 ### Added

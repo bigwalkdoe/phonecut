@@ -205,7 +205,7 @@ An explicit `device_id` is passed through to the backend selected by ID shape (3
 
 ---
 
-## 5. Exact MCP Tools Specification (13 Tools)
+## 5. Exact MCP Tools Specification (18 Tools)
 Both the MCP server (`tools/call`) and CLI subcommands delegate to a unified `ToolExecutor` struct. Any state-mutating action (`tap`, `input_text`, `swipe_or_key`, `app_control`) sleeps `config.settle_ms` (default `400ms`) after execution before returning; `mobile_tap`, `mobile_input_text`, and `mobile_swipe_or_key` also accept a per-action `settle_ms` (default `350ms`, clamped `0..=5000`) that overrides that delay. `device_id` is optional on every tool and auto-resolved via `DriverManager`. Batches may be previewed with `dry_run` and can block destructive taps using `confirm_keywords` (default `pay`, `purchase`, `delete`, `transfer`, `send`) and `confirm_resource_ids` globs from config.
 
 ### Tool 1: `mobile_list_devices`
@@ -351,6 +351,56 @@ Both the MCP server (`tools/call`) and CLI subcommands delegate to a unified `To
   * `return_diff`: `bool?` (default `true`) — include a diff against the pre-batch tree.
 * **Guardrails:** Before a ref-based tap, the target node is inspected. A block is raised when its `text` or `content_desc` contains a case-insensitive `confirm_keywords` substring, or its `resource_id` matches a configured `confirm_resource_ids` glob. A blocked step reports the rule and the target's ref, class, text, content-desc, resource id, and bounds. Coordinate taps cannot be inspected and are allowed. Set `confirm_keywords: []` in config to disable keyword blocking.
 * **Behavior:** Validates all steps before execution, refreshes refs before every ref-based step, and executes steps in order. On success returns `Batch completed: N/N steps in <elapsed>.`, concise per-step summaries, the final pruned tree, and the diff. On failure returns a tool error containing `Batch aborted at step I/N: <error>`, the latest tree, and the diff; later steps are not executed. CLI: `phonecut batch --steps-json steps.json [--step '{"action":"tap","ref_id":1}'] [--device ID] [--settle-ms 350] [--dry-run] [--no-dry-run] [--confirm] [--no-tree] [--no-diff]`.
+
+### Tool 14: `mobile_install_apk`
+* **Description:** `Install an APK on a device; pass `--replace` when re-installing an already-installed package.`
+* **Parameters:**
+  * `device_id`: `string?` (auto-resolved when omitted)
+  * `local_path`: `string` (required) — host path to the `.apk` file to install
+  * `replace`: `bool` (optional, default `false`) — pass `true` to re-install over an existing package (`adb install -r`)
+* **Platform Commands:**
+  * **Android:** `adb -s <id> install <local_path>` (or `adb -s <id> install -r <local_path>` when `replace` is true) — host-side `adb install` via process runner so non-zero exit codes surface and host paths work.
+  * **iOS:** Unsupported (`.apk` is Android-only); returns an error.
+* **CLI:** `phonecut install-apk <path> [--replace]`.
+
+### Tool 15: `mobile_uninstall_apk`
+* **Description:** `Uninstall a package from a device.`
+* **Parameters:**
+  * `device_id`: `string?` (auto-resolved when omitted)
+  * `package`: `string` (required) — package name to uninstall
+* **Guardrail:** Checks `config.check_package(&package)` against `allow_packages`/`deny_packages` before executing.
+* **Platform Commands:**
+  * **Android:** `adb -s <id> uninstall <package>` — host-side `adb uninstall` via process runner so non-zero exit codes surface.
+  * **iOS:** Unsupported (package names are Android-only); returns an error.
+* **CLI:** `phonecut uninstall-apk <package>`.
+
+### Tool 16: `mobile_push_file`
+* **Description:** `Push a local host file to a path on the device.`
+* **Parameters:**
+  * `device_id`: `string?` (auto-resolved when omitted)
+  * `local_path`: `string` (required) — host path of the file to push
+  * `device_path`: `string` (required) — destination path on the device
+* **Platform Commands:**
+  * **Android:** `adb -s <id> push <local_path> <device_path>` — host-side `adb push` via process runner; `adb` reports a clear error if the host file is missing or the device parent directory does not exist.
+  * **iOS:** Unsupported; returns an error.
+* **CLI:** None (MCP-only).
+
+### Tool 17: `mobile_pull_file`
+* **Description:** `Pull a file from the device to a local host path.`
+* **Parameters:**
+  * `device_id`: `string?` (auto-resolved when omitted)
+  * `device_path`: `string` (required) — path of the file on the device
+  * `local_path`: `string` (required) — host destination path
+* **Platform Commands:**
+  * **Android:** `adb -s <id> pull <device_path> <local_path>` — host-side `adb pull` via process runner; `adb` reports a clear error if the device file does not exist.
+  * **iOS:** Unsupported; returns an error.
+* **CLI:** None (MCP-only).
+
+### Tool 18: `mobile_onboarding`
+* **Description:** `Report whether a device is ready and, when not, onboarding steps for wireless or USB debugging.`
+* **Parameters:**
+  * `device_id`: `string?` (auto-resolved when omitted)
+* **Behavior:** Verifies adb/simctl/idb connectivity, per-device authorization state, and Android daemon/`ui_automation` reachability; returns readiness plus onboarding steps when not ready.
 
 ---
 

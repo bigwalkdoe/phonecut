@@ -28,7 +28,7 @@ A single-binary Rust CLI and Model Context Protocol (MCP) control plane. Replace
 | Metric | Detail |
 | --- | --- |
 | **72.5%** | Mean byte reduction enforced by CI fixture suite |
-| **13 Tools** | Unified MCP stdio & scriptable JSON CLI surface |
+| **18 Tools** | Unified MCP stdio & scriptable JSON CLI surface |
 | **1 Binary** | Zero Node/Python runtime overhead; fast startup |
 | **SemVer 1.0** | Locked MCP schemas, CLI envelopes & ref ordering |
 
@@ -93,7 +93,7 @@ Every primitive is designed to minimize LLM turns, prevent runaway loops, and pr
 
 Instead of burning tokens and seconds on raw screenshot loops, `phonecut` dumps native accessibility trees (`uiautomator` on Android, `idb` on iOS), slices away ~85% of layout bloat, assigns deterministic numeric `[ref_id]` aliases to interactive elements, and executes sub-second actions via MCP `stdio` tools or direct CLI commands.
 
-The MCP server exposes 13 tools:
+The MCP server exposes 18 tools:
 
 | Tool | Description |
 | :--- | :--- |
@@ -110,6 +110,11 @@ The MCP server exposes 13 tools:
 | `mobile_batch_actions` | Runs up to 10 ordered actions with per-step settle, destructive-tap guardrails, dry-run, and a consolidated final tree/diff. |
 | `mobile_capture_frames` | Captures short screencap bursts as image sequences (`phonecut frames`, `mobile_capture_frames`). |
 | `mobile_stay_awake` | Keeps the device screen awake while powered (`phonecut app stay-awake on\|off`, `mobile_stay_awake`). |
+| `mobile_install_apk` | Install an APK on a device (pass `--replace` when re-installing); CLI: `phonecut install-apk`. |
+| `mobile_uninstall_apk` | Uninstall a package from a device; CLI: `phonecut uninstall-apk`. |
+| `mobile_push_file` | Push a local host file to a path on the device. |
+| `mobile_pull_file` | Pull a file from the device to a local host path. |
+| `mobile_onboarding` | Report whether a device is ready and, when not, onboarding steps for wireless or USB debugging. |
 
 ### Feature map
 
@@ -261,7 +266,7 @@ The interactive shell provides tab completion for command names and persists his
 
 As of 1.0.0 the following are stable under [Semantic Versioning](https://semver.org/):
 
-* MCP Surface: All 13 tool names, input schemas, and JSON-RPC envelopes remain backward-compatible across `1.x`.
+* MCP Surface: All 18 tool names, input schemas, and JSON-RPC envelopes remain backward-compatible across `1.x`.
 * CLI Scripting Envelope: Standard `{"ok":true,"output":...}` and `{"ok":false,"error":...}` contracts across global `--json` commands.
 * Deterministic Output & CI Budget Gate: Pruned Markdown format, `[ref_id]` ordering, and `cargo test --test token_budget` regression ceilings are enforced on every commit.
 * Config keys and defaults — new keys are additive with safe defaults.
