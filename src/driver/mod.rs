@@ -176,6 +176,17 @@ pub trait DeviceDriver {
         level: LogLevel,
         tail: usize,
     ) -> anyhow::Result<String>;
+    async fn install_apk(
+        &self,
+        device_id: &str,
+        local_path: &str,
+        replace: bool,
+    ) -> anyhow::Result<()>;
+    async fn uninstall_apk(
+        &self,
+        device_id: &str,
+        package: &str,
+    ) -> anyhow::Result<()>;
 }
 
 #[async_trait::async_trait]
@@ -216,6 +227,23 @@ pub trait DynDeviceDriver: Send + Sync {
         _timeout_ms: u64,
     ) -> anyhow::Result<Option<bool>> {
         Ok(None)
+    }
+
+    async fn install_apk(
+        &self,
+        _device_id: &str,
+        _local_path: &str,
+        _replace: bool,
+    ) -> anyhow::Result<()> {
+        Ok(())
+    }
+
+    async fn uninstall_apk(
+        &self,
+        _device_id: &str,
+        _package: &str,
+    ) -> anyhow::Result<()> {
+        Ok(())
     }
 }
 
@@ -784,6 +812,23 @@ mod tests {
         ) -> anyhow::Result<String> {
             unimplemented!()
         }
+
+        async fn install_apk(
+            &self,
+            _device_id: &str,
+            _local_path: &str,
+            _replace: bool,
+        ) -> anyhow::Result<()> {
+            unimplemented!()
+        }
+
+        async fn uninstall_apk(
+            &self,
+            _device_id: &str,
+            _package: &str,
+        ) -> anyhow::Result<()> {
+            unimplemented!()
+        }
     }
 
     fn assert_device_driver<T: DeviceDriver>() {}
@@ -791,6 +836,94 @@ mod tests {
     #[test]
     fn mock_driver_satisfies_device_driver_trait() {
         assert_device_driver::<MockDriver>();
+    }
+
+    #[test]
+    fn android_driver_implements_install_uninstall_apk() {
+        use super::{DeviceDriver, UiTreeDump};
+        struct MockDriver;
+        impl DeviceDriver for MockDriver {
+            async fn list_devices(&self) -> anyhow::Result<Vec<DeviceInfo>> {
+                unimplemented!()
+            }
+            async fn screen_size(&self, _device_id: &str) -> anyhow::Result<(i32, i32)> {
+                unimplemented!()
+            }
+            async fn foreground_package(&self, _device_id: &str) -> anyhow::Result<String> {
+                unimplemented!()
+            }
+            async fn dump_ui_tree(&self, _device_id: &str) -> anyhow::Result<UiTreeDump> {
+                unimplemented!()
+            }
+            async fn tap(
+                &self,
+                _device_id: &str,
+                _x: i32,
+                _y: i32,
+                _long_press: bool,
+            ) -> anyhow::Result<()> {
+                unimplemented!()
+            }
+            async fn input_text(
+                &self,
+                _device_id: &str,
+                _text: &str,
+                _submit: bool,
+            ) -> anyhow::Result<()> {
+                unimplemented!()
+            }
+            async fn swipe(
+                &self,
+                _device_id: &str,
+                _direction: SwipeDirection,
+                _duration_ms: u64,
+            ) -> anyhow::Result<()> {
+                unimplemented!()
+            }
+            async fn press_key(&self, _device_id: &str, _key: DeviceKey) -> anyhow::Result<()> {
+                unimplemented!()
+            }
+            async fn app_control(
+                &self,
+                _device_id: &str,
+                _action: AppAction,
+                _target: &str,
+            ) -> anyhow::Result<String> {
+                unimplemented!()
+            }
+            async fn set_stay_awake(&self, _device_id: &str, _enabled: bool) -> anyhow::Result<()> {
+                unimplemented!()
+            }
+            async fn screenshot_png(&self, _device_id: &str) -> anyhow::Result<Vec<u8>> {
+                unimplemented!()
+            }
+            async fn get_logs(
+                &self,
+                _device_id: &str,
+                _filter: Option<&str>,
+                _level: LogLevel,
+                _tail: usize,
+            ) -> anyhow::Result<String> {
+                unimplemented!()
+            }
+            async fn install_apk(
+                &self,
+                _device_id: &str,
+                _local_path: &str,
+                _replace: bool,
+            ) -> anyhow::Result<()> {
+                Ok(())
+            }
+            async fn uninstall_apk(
+                &self,
+                _device_id: &str,
+                _package: &str,
+            ) -> anyhow::Result<()> {
+                Ok(())
+            }
+        }
+        fn assert_driver<T: DeviceDriver>() {}
+        assert_driver::<MockDriver>();
     }
 
     #[test]
