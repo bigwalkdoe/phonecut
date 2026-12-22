@@ -689,52 +689,22 @@ impl DeviceDriver for AndroidDriver {
         Ok(filter_logs(&raw, level, filter))
     }
 
-    async fn install_apk(
-        &self,
-        device_id: &str,
-        local_path: &str,
-        replace: bool,
-    ) -> Result<()> {
+    async fn install_apk(&self, device_id: &str, local_path: &str, replace: bool) -> Result<()> {
         if replace {
             self.run_string_fast(&[
-                "-s",
-                device_id,
-                "shell",
-                "pm",
-                "install",
-                "-r",
-                "-t",
-                local_path,
+                "-s", device_id, "shell", "pm", "install", "-r", "-t", local_path,
             ])
             .await?;
         } else {
-            self.run_string_fast(&[
-                "-s",
-                device_id,
-                "shell",
-                "pm",
-                "install",
-                local_path,
-            ])
-            .await?;
+            self.run_string_fast(&["-s", device_id, "shell", "pm", "install", local_path])
+                .await?;
         }
         Ok(())
     }
 
-    async fn uninstall_apk(
-        &self,
-        device_id: &str,
-        package: &str,
-    ) -> Result<()> {
-        self.run_string_fast(&[
-            "-s",
-            device_id,
-            "shell",
-            "pm",
-            "uninstall",
-            package,
-        ])
-        .await?;
+    async fn uninstall_apk(&self, device_id: &str, package: &str) -> Result<()> {
+        self.run_string_fast(&["-s", device_id, "shell", "pm", "uninstall", package])
+            .await?;
         Ok(())
     }
 }
@@ -1229,7 +1199,10 @@ esac
     async fn install_apk_uses_pm_install_with_replace_flag() {
         let fake = FakeAdb::new(XML, LOGCAT, SCREENSHOT);
         let driver = AndroidDriver::with_adb(fake.script.clone());
-        driver.install_apk("emulator-5554", "/tmp/app.apk", true).await.unwrap();
+        driver
+            .install_apk("emulator-5554", "/tmp/app.apk", true)
+            .await
+            .unwrap();
         let log = fake.logged();
         assert!(log.contains("pm install -r -t /tmp/app.apk"));
     }
@@ -1238,7 +1211,10 @@ esac
     async fn install_apk_uses_pm_install_without_replace_flag() {
         let fake = FakeAdb::new(XML, LOGCAT, SCREENSHOT);
         let driver = AndroidDriver::with_adb(fake.script.clone());
-        driver.install_apk("emulator-5554", "/tmp/app.apk", false).await.unwrap();
+        driver
+            .install_apk("emulator-5554", "/tmp/app.apk", false)
+            .await
+            .unwrap();
         let log = fake.logged();
         assert!(log.contains("pm install /tmp/app.apk"));
         assert!(!log.contains("-r"));
@@ -1248,7 +1224,10 @@ esac
     async fn uninstall_apk_uses_pm_uninstall() {
         let fake = FakeAdb::new(XML, LOGCAT, SCREENSHOT);
         let driver = AndroidDriver::with_adb(fake.script.clone());
-        driver.uninstall_apk("emulator-5554", "com.example.app").await.unwrap();
+        driver
+            .uninstall_apk("emulator-5554", "com.example.app")
+            .await
+            .unwrap();
         let log = fake.logged();
         assert!(log.contains("pm uninstall com.example.app"));
     }

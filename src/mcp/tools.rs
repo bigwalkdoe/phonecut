@@ -2089,11 +2089,7 @@ pub(crate) mod test_support {
             Ok(())
         }
 
-        async fn uninstall_apk(
-            &self,
-            device_id: &str,
-            package: &str,
-        ) -> anyhow::Result<()> {
+        async fn uninstall_apk(&self, device_id: &str, package: &str) -> anyhow::Result<()> {
             self.record(format!("uninstall_apk:{device_id}:{package}"));
             Ok(())
         }

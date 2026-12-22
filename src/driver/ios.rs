@@ -389,20 +389,11 @@ impl DeviceDriver for IosDriver {
         Ok(tail_lines(&filtered, tail))
     }
 
-    async fn install_apk(
-        &self,
-        _device_id: &str,
-        _local_path: &str,
-        _replace: bool,
-    ) -> Result<()> {
+    async fn install_apk(&self, _device_id: &str, _local_path: &str, _replace: bool) -> Result<()> {
         unimplemented!()
     }
 
-    async fn uninstall_apk(
-        &self,
-        _device_id: &str,
-        _package: &str,
-    ) -> Result<()> {
+    async fn uninstall_apk(&self, _device_id: &str, _package: &str) -> Result<()> {
         unimplemented!()
     }
 }
