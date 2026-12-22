@@ -313,6 +313,23 @@ impl DynDeviceDriver for android::AndroidDriver {
     ) -> anyhow::Result<Option<bool>> {
         android::AndroidDriver::wait_idle_daemon(self, device_id, quiet_ms, timeout_ms).await
     }
+
+    async fn install_apk(
+        &self,
+        device_id: &str,
+        local_path: &str,
+        replace: bool,
+    ) -> anyhow::Result<()> {
+        DeviceDriver::install_apk(self, device_id, local_path, replace).await
+    }
+
+    async fn uninstall_apk(
+        &self,
+        device_id: &str,
+        package: &str,
+    ) -> anyhow::Result<()> {
+        DeviceDriver::uninstall_apk(self, device_id, package).await
+    }
 }
 
 #[async_trait::async_trait]
@@ -379,6 +396,23 @@ impl DynDeviceDriver for ios::IosDriver {
         tail: usize,
     ) -> anyhow::Result<String> {
         DeviceDriver::get_logs(self, device_id, filter, level, tail).await
+    }
+
+    async fn install_apk(
+        &self,
+        device_id: &str,
+        local_path: &str,
+        replace: bool,
+    ) -> anyhow::Result<()> {
+        DeviceDriver::install_apk(self, device_id, local_path, replace).await
+    }
+
+    async fn uninstall_apk(
+        &self,
+        device_id: &str,
+        package: &str,
+    ) -> anyhow::Result<()> {
+        DeviceDriver::uninstall_apk(self, device_id, package).await
     }
 }
 
