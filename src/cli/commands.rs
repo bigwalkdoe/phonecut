@@ -681,15 +681,26 @@ pub async fn cmd_tree(
     refs::save_store(&path, &store)
 }
 
+/// Coordinate/long-press parity with MCP keeps the CLI handlers broad; the
+/// extra args are all optional forwards into the MCP tool args.
+#[allow(clippy::too_many_arguments)]
 pub async fn cmd_tap(
     device: Option<&str>,
     ref_id: u32,
+    x: Option<i32>,
+    y: Option<i32>,
+    long_press: bool,
     tree: bool,
     settle_ms: Option<u64>,
     json: bool,
 ) -> Result<()> {
     let tools = ToolExecutor::new(Config::from_env()?);
     let device = resolved_device(&tools, device, json).await?;
+    let mut args = json!({"device_id": device, "ref_id": ref_id, "long_press": long_press});
+    if let (Some(x), Some(y)) = (x, y) {
+        args["x"] = json!(x);
+        args["y"] = json!(y);
+    }
     let path = refs::cache_path()?;
     let store = refs::load_store(&path)?;
     let refs = match refs::store_to_refs(&device, &store) {
@@ -702,19 +713,20 @@ pub async fn cmd_tap(
         }
     };
     tools.load_refs(&device, &refs);
-    let args = with_action_flags(
-        json!({"device_id": device, "ref_id": ref_id}),
-        tree,
-        settle_ms,
-    );
+    let args = with_action_flags(args, tree, settle_ms);
     let result = call_tool(&tools, "mobile_tap", args).await?;
     emit_result(&result, json)
 }
 
+/// Coordinate/long-press parity with MCP keeps the CLI handlers broad; the
+/// extra args are all optional forwards into the MCP tool args.
+#[allow(clippy::too_many_arguments)]
 pub async fn cmd_type(
     device: Option<&str>,
     ref_id: u32,
     text: &str,
+    x: Option<i32>,
+    y: Option<i32>,
     submit: bool,
     tree: bool,
     settle_ms: Option<u64>,
@@ -722,6 +734,11 @@ pub async fn cmd_type(
 ) -> Result<()> {
     let tools = ToolExecutor::new(Config::from_env()?);
     let device = resolved_device(&tools, device, json).await?;
+    let mut args = json!({"device_id": device, "ref_id": ref_id, "text": text, "submit": submit});
+    if let (Some(x), Some(y)) = (x, y) {
+        args["x"] = json!(x);
+        args["y"] = json!(y);
+    }
     let path = refs::cache_path()?;
     let store = refs::load_store(&path)?;
     let refs = match refs::store_to_refs(&device, &store) {
@@ -734,11 +751,7 @@ pub async fn cmd_type(
         }
     };
     tools.load_refs(&device, &refs);
-    let args = with_action_flags(
-        json!({"device_id": device, "ref_id": ref_id, "text": text, "submit": submit}),
-        tree,
-        settle_ms,
-    );
+    let args = with_action_flags(args, tree, settle_ms);
     let result = call_tool(&tools, "mobile_input_text", args).await?;
     emit_result(&result, json)
 }
@@ -769,6 +782,27 @@ pub async fn cmd_app(device: Option<&str>, action: AppActionCmd, json: bool) -> 
         ),
     };
     let result = call_tool(&tools, tool, args).await?;
+    emit_result(&result, json)
+}
+
+pub async fn cmd_install_apk(
+    device: Option<&str>,
+    path: &std::path::Path,
+    replace: bool,
+    json: bool,
+) -> Result<()> {
+    let tools = ToolExecutor::new(Config::from_env()?);
+    let device = resolved_device(&tools, device, json).await?;
+    let args = json!({"device_id": device, "local_path": path, "replace": replace});
+    let result = call_tool(&tools, "mobile_install_apk", args).await?;
+    emit_result(&result, json)
+}
+
+pub async fn cmd_uninstall_apk(device: Option<&str>, package: &str, json: bool) -> Result<()> {
+    let tools = ToolExecutor::new(Config::from_env()?);
+    let device = resolved_device(&tools, device, json).await?;
+    let args = json!({"device_id": device, "package": package});
+    let result = call_tool(&tools, "mobile_uninstall_apk", args).await?;
     emit_result(&result, json)
 }
 

@@ -26,6 +26,25 @@ struct Cli {
 enum Commands {
     Serve,
     Install,
+    /// Install an APK on a device.
+    InstallApk {
+        /// Path to the APK on the host.
+        path: PathBuf,
+        /// Target device id (resolved via onboarding if omitted).
+        #[arg(long)]
+        device: Option<String>,
+        /// Reinstall over an existing installation.
+        #[arg(long)]
+        replace: bool,
+    },
+    /// Uninstall a package from a device.
+    UninstallApk {
+        /// Package name to uninstall.
+        package: String,
+        /// Target device id (resolved via onboarding if omitted).
+        #[arg(long)]
+        device: Option<String>,
+    },
     Doctor,
     Devices,
     Completions {
@@ -141,6 +160,15 @@ enum Commands {
     },
     Tap {
         ref_id: u32,
+        /// Coordinate tap (takes precedence over ref_id when both are given).
+        #[arg(long)]
+        x: Option<i32>,
+        /// Coordinate tap (takes precedence over ref_id when both are given).
+        #[arg(long)]
+        y: Option<i32>,
+        /// Long press instead of a quick tap.
+        #[arg(long)]
+        long_press: bool,
         /// Append the fresh UI tree after the tap.
         #[arg(long)]
         tree: bool,
@@ -152,6 +180,12 @@ enum Commands {
     Type {
         ref_id: u32,
         text: String,
+        /// Coordinate tap to focus before typing (takes precedence over ref_id).
+        #[arg(long)]
+        x: Option<i32>,
+        /// Coordinate tap to focus before typing (takes precedence over ref_id).
+        #[arg(long)]
+        y: Option<i32>,
         #[arg(long)]
         submit: bool,
         /// Append the fresh UI tree after typing.
@@ -296,6 +330,14 @@ pub async fn run() -> Result<()> {
     match command {
         Commands::Serve => commands::cmd_serve().await,
         Commands::Install => commands::cmd_install(),
+        Commands::InstallApk {
+            path,
+            device,
+            replace,
+        } => commands::cmd_install_apk(device.as_deref(), &path, replace, json).await,
+        Commands::UninstallApk { package, device } => {
+            commands::cmd_uninstall_apk(device.as_deref(), &package, json).await
+        }
         Commands::Doctor => commands::cmd_doctor(json).await,
         Commands::Devices => commands::cmd_devices(json).await,
         Commands::Completions { shell } => commands::cmd_completions(shell).await,
@@ -386,12 +428,29 @@ pub async fn run() -> Result<()> {
         } => commands::cmd_tree(device.as_deref(), include_non_interactive, json, refs, diff).await,
         Commands::Tap {
             ref_id,
+            x,
+            y,
+            long_press,
             tree,
             settle_ms,
-        } => commands::cmd_tap(device.as_deref(), ref_id, tree, settle_ms, json).await,
+        } => {
+            commands::cmd_tap(
+                device.as_deref(),
+                ref_id,
+                x,
+                y,
+                long_press,
+                tree,
+                settle_ms,
+                json,
+            )
+            .await
+        }
         Commands::Type {
             ref_id,
             text,
+            x,
+            y,
             submit,
             tree,
             settle_ms,
@@ -400,6 +459,8 @@ pub async fn run() -> Result<()> {
                 device.as_deref(),
                 ref_id,
                 &text,
+                x,
+                y,
                 submit,
                 tree,
                 settle_ms,
@@ -477,6 +538,9 @@ mod tests {
                 .command,
             Commands::Tap {
                 ref_id: 3,
+                x: None,
+                y: None,
+                long_press: false,
                 tree: false,
                 settle_ms: None
             }
@@ -488,6 +552,8 @@ mod tests {
             Commands::Type {
                 ref_id: 3,
                 text: "hello".to_string(),
+                x: None,
+                y: None,
                 submit: true,
                 tree: false,
                 settle_ms: None
@@ -680,6 +746,9 @@ mod tests {
                 .command,
             Commands::Tap {
                 ref_id: 3,
+                x: None,
+                y: None,
+                long_press: false,
                 tree: true,
                 settle_ms: Some(100)
             }
@@ -691,6 +760,8 @@ mod tests {
             Commands::Type {
                 ref_id: 3,
                 text: "hi".to_string(),
+                x: None,
+                y: None,
                 submit: false,
                 tree: true,
                 settle_ms: Some(0)
@@ -714,6 +785,117 @@ mod tests {
                 key: KeyName::Back,
                 tree: false,
                 settle_ms: Some(250)
+            }
+        );
+    }
+
+    #[test]
+    fn cli_parses_install_apk() {
+        assert_eq!(
+            Cli::try_parse_from(["phonecut", "install-apk", "app.apk", "--replace"])
+                .unwrap()
+                .command,
+            Commands::InstallApk {
+                path: PathBuf::from("app.apk"),
+                device: None,
+                replace: true,
+            }
+        );
+        assert_eq!(
+            Cli::try_parse_from([
+                "phonecut",
+                "install-apk",
+                "app.apk",
+                "--device",
+                "emulator-5554"
+            ])
+            .unwrap()
+            .command,
+            Commands::InstallApk {
+                path: PathBuf::from("app.apk"),
+                device: Some("emulator-5554".to_string()),
+                replace: false,
+            }
+        );
+    }
+
+    #[test]
+    fn cli_parses_uninstall_apk() {
+        assert_eq!(
+            Cli::try_parse_from(["phonecut", "uninstall-apk", "com.example.app"])
+                .unwrap()
+                .command,
+            Commands::UninstallApk {
+                package: "com.example.app".to_string(),
+                device: None,
+            }
+        );
+        assert_eq!(
+            Cli::try_parse_from([
+                "phonecut",
+                "uninstall-apk",
+                "com.example.app",
+                "--device",
+                "emulator-5554"
+            ])
+            .unwrap()
+            .command,
+            Commands::UninstallApk {
+                package: "com.example.app".to_string(),
+                device: Some("emulator-5554".to_string()),
+            }
+        );
+    }
+
+    #[test]
+    fn cli_parses_tap_and_type_with_coordinates() {
+        assert_eq!(
+            Cli::try_parse_from([
+                "phonecut",
+                "tap",
+                "3",
+                "--x",
+                "100",
+                "--y",
+                "200",
+                "--long-press"
+            ])
+            .unwrap()
+            .command,
+            Commands::Tap {
+                ref_id: 3,
+                x: Some(100),
+                y: Some(200),
+                long_press: true,
+                tree: false,
+                settle_ms: None,
+            }
+        );
+        assert_eq!(
+            Cli::try_parse_from(["phonecut", "tap", "3", "--x", "100", "--y", "200"])
+                .unwrap()
+                .command,
+            Commands::Tap {
+                ref_id: 3,
+                x: Some(100),
+                y: Some(200),
+                long_press: false,
+                tree: false,
+                settle_ms: None,
+            }
+        );
+        assert_eq!(
+            Cli::try_parse_from(["phonecut", "type", "3", "hello", "--x", "50", "--y", "75"])
+                .unwrap()
+                .command,
+            Commands::Type {
+                ref_id: 3,
+                text: "hello".to_string(),
+                x: Some(50),
+                y: Some(75),
+                submit: false,
+                tree: false,
+                settle_ms: None,
             }
         );
     }

@@ -388,6 +388,32 @@ impl DeviceDriver for IosDriver {
         let filtered = filter_logs(&raw, level, filter);
         Ok(tail_lines(&filtered, tail))
     }
+
+    async fn install_apk(&self, _device_id: &str, _local_path: &str, _replace: bool) -> Result<()> {
+        unimplemented!()
+    }
+
+    async fn uninstall_apk(&self, _device_id: &str, _package: &str) -> Result<()> {
+        unimplemented!()
+    }
+
+    async fn push_file(
+        &self,
+        _device_id: &str,
+        _local_path: &str,
+        _device_path: &str,
+    ) -> Result<()> {
+        unimplemented!()
+    }
+
+    async fn pull_file(
+        &self,
+        _device_id: &str,
+        _device_path: &str,
+        _local_path: &str,
+    ) -> Result<()> {
+        unimplemented!()
+    }
 }
 
 #[cfg(test)]

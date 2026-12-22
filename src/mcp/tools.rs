@@ -185,6 +185,8 @@ impl ToolExecutor {
             "mobile_wait_for" => Some(self.handle_wait_for(args).await),
             "mobile_batch_actions" => Some(self.handle_batch_actions(args).await),
             "mobile_stay_awake" => Some(self.handle_stay_awake(args).await),
+            "mobile_install_apk" => Some(self.handle_install_apk(args).await),
+            "mobile_uninstall_apk" => Some(self.handle_uninstall_apk(args).await),
             "mobile_capture_frames" => Some(self.handle_capture_frames(args).await),
             "mobile_onboarding" => Some(self.handle_onboarding(args).await),
             _ => None,
@@ -490,6 +492,25 @@ impl ToolExecutor {
             "Screen sleep behavior restored"
         };
         Ok(ToolResult::text(text))
+    }
+
+    async fn handle_install_apk(&self, args: Value) -> Result<ToolResult> {
+        let args: InstallApkArgs = parse_args(args)?;
+        let device_id = self.resolve_device(args.device_id.as_deref()).await?;
+        self.driver_for(&device_id)
+            .install_apk(&device_id, &args.local_path, args.replace)
+            .await?;
+        Ok(ToolResult::text("ok"))
+    }
+
+    async fn handle_uninstall_apk(&self, args: Value) -> Result<ToolResult> {
+        let args: UninstallApkArgs = parse_args(args)?;
+        self.config.check_package(&args.package)?;
+        let device_id = self.resolve_device(args.device_id.as_deref()).await?;
+        self.driver_for(&device_id)
+            .uninstall_apk(&device_id, &args.package)
+            .await?;
+        Ok(ToolResult::text("ok"))
     }
 
     async fn handle_capture_frames(&self, args: Value) -> Result<ToolResult> {
@@ -1302,6 +1323,16 @@ fn tool_definitions() -> Vec<ToolDefinition> {
             input_schema: schema_for::<StayAwakeArgs>(),
         },
         ToolDefinition {
+            name: "mobile_install_apk",
+            description: "Install an APK on a device (pass --replace/-r when re-installing).",
+            input_schema: schema_for::<InstallApkArgs>(),
+        },
+        ToolDefinition {
+            name: "mobile_uninstall_apk",
+            description: "Uninstall a package from a device.",
+            input_schema: schema_for::<UninstallApkArgs>(),
+        },
+        ToolDefinition {
             name: "mobile_capture_frames",
             description:
                 "Capture a short burst of screenshots as a frame sequence (poor man's video for display-only content).",
@@ -1425,6 +1456,22 @@ pub struct StayAwakeArgs {
     #[serde(default)]
     pub device_id: Option<String>,
     pub enabled: bool,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct InstallApkArgs {
+    #[serde(default)]
+    pub device_id: Option<String>,
+    pub local_path: String,
+    #[serde(default)]
+    pub replace: bool,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct UninstallApkArgs {
+    #[serde(default)]
+    pub device_id: Option<String>,
+    pub package: String,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -2031,6 +2078,21 @@ pub(crate) mod test_support {
             self.record(format!("get_logs:{device_id}:{filter:?}:{level:?}:{tail}"));
             Ok(self.logs.clone())
         }
+
+        async fn install_apk(
+            &self,
+            device_id: &str,
+            local_path: &str,
+            replace: bool,
+        ) -> anyhow::Result<()> {
+            self.record(format!("install_apk:{device_id}:{local_path}:{replace}"));
+            Ok(())
+        }
+
+        async fn uninstall_apk(&self, device_id: &str, package: &str) -> anyhow::Result<()> {
+            self.record(format!("uninstall_apk:{device_id}:{package}"));
+            Ok(())
+        }
     }
 }
 
@@ -2335,6 +2397,48 @@ mod tests {
         );
     }
 
+    #[tokio::test]
+    async fn install_apk_tool_calls_driver_with_replace() {
+        let (tools, android, _) =
+            tools_with_devices(vec![device(Platform::Android, "emulator-5554")], vec![]);
+        let result = tools
+            .call(
+                "mobile_install_apk",
+                json!({"local_path": "/tmp/app.apk", "replace": true}),
+            )
+            .await
+            .expect("result");
+        assert!(!result.is_error, "unexpected error: {result:?}");
+        assert_eq!(
+            android.calls(),
+            vec![
+                "list_devices".to_string(),
+                "install_apk:emulator-5554:/tmp/app.apk:true".to_string()
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn uninstall_apk_tool_calls_driver() {
+        let (tools, android, _) =
+            tools_with_devices(vec![device(Platform::Android, "emulator-5554")], vec![]);
+        let result = tools
+            .call(
+                "mobile_uninstall_apk",
+                json!({"package": "com.example.app"}),
+            )
+            .await
+            .expect("result");
+        assert!(!result.is_error, "unexpected error: {result:?}");
+        assert_eq!(
+            android.calls(),
+            vec![
+                "list_devices".to_string(),
+                "uninstall_apk:emulator-5554:com.example.app".to_string()
+            ]
+        );
+    }
+
     #[test]
     fn tools_list_contains_read_tools_with_object_schemas() {
         let value = ToolExecutor::list_tools();
@@ -2355,6 +2459,8 @@ mod tests {
                 "mobile_wait_for",
                 "mobile_batch_actions",
                 "mobile_stay_awake",
+                "mobile_install_apk",
+                "mobile_uninstall_apk",
                 "mobile_capture_frames",
                 "mobile_onboarding",
             ]
