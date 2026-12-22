@@ -323,11 +323,7 @@ impl DynDeviceDriver for android::AndroidDriver {
         DeviceDriver::install_apk(self, device_id, local_path, replace).await
     }
 
-    async fn uninstall_apk(
-        &self,
-        device_id: &str,
-        package: &str,
-    ) -> anyhow::Result<()> {
+    async fn uninstall_apk(&self, device_id: &str, package: &str) -> anyhow::Result<()> {
         DeviceDriver::uninstall_apk(self, device_id, package).await
     }
 }
@@ -407,11 +403,7 @@ impl DynDeviceDriver for ios::IosDriver {
         DeviceDriver::install_apk(self, device_id, local_path, replace).await
     }
 
-    async fn uninstall_apk(
-        &self,
-        device_id: &str,
-        package: &str,
-    ) -> anyhow::Result<()> {
+    async fn uninstall_apk(&self, device_id: &str, package: &str) -> anyhow::Result<()> {
         DeviceDriver::uninstall_apk(self, device_id, package).await
     }
 }

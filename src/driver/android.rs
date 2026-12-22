@@ -1262,7 +1262,10 @@ esac
         let result = driver
             .uninstall_apk("emulator-5554", "com.example.missing")
             .await;
-        assert!(result.is_err(), "expected uninstall of missing package to fail");
+        assert!(
+            result.is_err(),
+            "expected uninstall of missing package to fail"
+        );
     }
 
     #[tokio::test]
