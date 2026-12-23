@@ -20,8 +20,8 @@
 
 A single-binary Rust CLI and Model Context Protocol (MCP) control plane. Replace slow, token-heavy screenshot loops with pruned accessibility trees, deterministic `[ref_id]` actions, and sub-second round-trips.
 
-- [View on GitHub](https://github.com/bigwalkdoe/phonecut)
-- [Read SPEC.md](https://github.com/bigwalkdoe/phonecut/blob/main/SPEC.md)
+• [View on GitHub](https://github.com/bigwalkdoe/phonecut)
+• [Read SPEC.md](https://github.com/bigwalkdoe/phonecut/blob/main/SPEC.md)
 
 ### Metrics
 
@@ -85,9 +85,9 @@ use the documented 4-bytes/token heuristic.
 
 Every primitive is designed to minimize LLM turns, prevent runaway loops, and protect sensitive apps.
 
-- **Fewer LLM Round-Trips** — Attach `return_tree` to taps, swipes, and text input; stream only changed nodes with `diff_only`; or run up to 10 ordered steps in one call via `mobile_batch_actions`.
-- **Bounded Navigation & Waits** — Replace multi-turn polling with `mobile_scroll_to` and `mobile_wait_for`, backed by platform-adaptive settle profiles and consecutive tree-hash UI-idle detection.
-- **Guardrails & Vision Fallbacks** — Block banking/wallet apps via package deny-lists, intercept risky taps (pay, delete, send) with `--dry-run` previews, and inspect canvas UIs with Set-of-Mark overlays or frame bursts.
+• **Fewer LLM Round-Trips**: Attach `return_tree` to taps, swipes, and text input; stream only changed nodes with `diff_only`; or run up to 10 ordered steps in one call via `mobile_batch_actions`.
+• **Bounded Navigation & Waits**: Replace multi-turn polling with `mobile_scroll_to` and `mobile_wait_for`, backed by platform-adaptive settle profiles and consecutive tree-hash UI-idle detection.
+• **Guardrails & Vision Fallbacks**: Block banking/wallet apps via package deny-lists, intercept risky taps (pay, delete, send) with `--dry-run` previews, and inspect canvas UIs with Set-of-Mark overlays or frame bursts.
 
 `phonecut` is a single binary **Model Context Protocol (MCP) server and CLI** written in Rust that lets AI agents (OpenCode, Cursor, Claude Code) inspect, drive, and debug **Android devices/emulators** and **iOS Simulators**.
 
@@ -138,12 +138,12 @@ The MCP server exposes 18 tools:
 
 Android control now has an opt-in-fast/automatic path:
 
-- **Direct ADB transport**: smart-socket client (`host:devices/transport/shell/exec/forward`) instead of spawning `adb` per command.
-- **On-device agent**: `android-daemon/phonecut-agent.apk` (`com.phonecut.agent`, self-targeted instrumentation started via `am instrument`) serves NDJSON commands over forwarded TCP (`ping/dump/tap/swipe/key/input_text/wait_idle`).
-- **In-memory UI dump**: UiAutomation `getRootInActiveWindow()` serialized to XML (no `/sdcard` file I/O, no `waitForIdle()`).
-- **Safe fallback**: falls back to legacy `adb`/`uiautomator dump` when daemon/UiAutomation is unavailable.
+• **Direct ADB transport**: smart-socket client (`host:devices/transport/shell/exec/forward`) instead of spawning `adb` per command.
+• **On-device agent**: `android-daemon/phonecut-agent.apk` (`com.phonecut.agent`, self-targeted instrumentation started via `am instrument`) serves NDJSON commands over forwarded TCP (`ping/dump/tap/swipe/key/input_text/wait_idle`).
+• **In-memory UI dump**: UiAutomation `getRootInActiveWindow()` serialized to XML (no `/sdcard` file I/O, no `waitForIdle()`).
+• **Safe fallback**: falls back to legacy `adb`/`uiautomator dump` when daemon/UiAutomation is unavailable.
 
-**Measured (real device, CPH2591 / Android 15, X timeline):** daemon `ping` 22.4ms, in-memory `dump` 80.8–98.6ms (~47KB XML), `wait_idle` 7.8ms, `phonecut doctor` reports `ui_automation: available (reachable)`. Warm standalone CLI `tree --json` end-to-end ~0.294–0.539s (socket-first, no forward/pm-path/bootstrap; vs ~6s on fallback path).
+**Measured (real device, CPH2591 / Android 15, X timeline):** daemon `ping` 22.4ms, in-memory `dump` 80.8:98.6ms (~47KB XML), `wait_idle` 7.8ms, `phonecut doctor` reports `ui_automation: available (reachable)`. Warm standalone CLI `tree --json` end-to-end ~0.294:0.539s (socket-first, no forward/pm-path/bootstrap; vs ~6s on fallback path).
 
 ## 30-Second Agent Setup
 
@@ -269,7 +269,7 @@ As of 1.0.0 the following are stable under [Semantic Versioning](https://semver.
 * MCP Surface: All 18 tool names, input schemas, and JSON-RPC envelopes remain backward-compatible across `1.x`.
 * CLI Scripting Envelope: Standard `{"ok":true,"output":...}` and `{"ok":false,"error":...}` contracts across global `--json` commands.
 * Deterministic Output & CI Budget Gate: Pruned Markdown format, `[ref_id]` ordering, and `cargo test --test token_budget` regression ceilings are enforced on every commit.
-* Config keys and defaults — new keys are additive with safe defaults.
+* Config keys and defaults: new keys are additive with safe defaults.
 
 ## Architecture
 
